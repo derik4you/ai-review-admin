@@ -174,8 +174,13 @@ export async function saveBusinessToFirebase(record: BusinessRecord): Promise<vo
     const docRef = doc(db, 'businesses', docId);
     const cleanRecord = sanitizeForFirestore(record);
     await setDoc(docRef, cleanRecord, { merge: true });
-  } catch (err) {
+  } catch (err: any) {
     console.warn('Firebase saveBusiness warning:', err);
+    if (process.env.VERCEL) {
+      throw new Error(
+        `Database save failed (${err?.code || 'firestore-error'}). Ensure Firestore rules or Admin credentials allow writes.`
+      );
+    }
   }
 }
 
@@ -543,7 +548,7 @@ export async function getPaginatedBusinessesFromFirebase(
     getCountFromServer(query(colRef, where('status', '==', 'ARCHIVED'))).catch(() => ({ data: () => ({ count: 0 }) })),
   ]);
 
-  const counts = {
+  let counts = {
     all: allSnap.data().count,
     pending: pendingSnap.data().count,
     active: activeSnap.data().count,
@@ -551,6 +556,15 @@ export async function getPaginatedBusinessesFromFirebase(
     rejected: rejectedSnap.data().count,
     archived: archivedSnap.data().count,
   };
+
+  const computeCountsFromList = (list: any[]) => ({
+    all: list.length,
+    pending: list.filter((b: any) => (b.status || 'ACTIVE').toUpperCase() === 'PENDING').length,
+    active: list.filter((b: any) => (b.status || 'ACTIVE').toUpperCase() === 'ACTIVE').length,
+    suspended: list.filter((b: any) => (b.status || 'ACTIVE').toUpperCase() === 'SUSPENDED').length,
+    rejected: list.filter((b: any) => (b.status || 'ACTIVE').toUpperCase() === 'REJECTED').length,
+    archived: list.filter((b: any) => (b.status || 'ACTIVE').toUpperCase() === 'ARCHIVED').length,
+  });
 
   // 2. Construct targeted Firestore query with server-side filters & limits
   let baseQuery = colRef as any;
@@ -575,7 +589,11 @@ export async function getPaginatedBusinessesFromFirebase(
       docsList = snapshot.docs.map(d => formatBusinessDoc(d.id, d.data()));
     } catch (err) {
       console.warn('Firestore search query fallback:', err);
-      docsList = await getBusinessesFromFirebase();
+      const allBusinesses = await getBusinessesFromFirebase();
+      if (counts.all === 0 && allBusinesses.length > 0) {
+        counts = computeCountsFromList(allBusinesses);
+      }
+      docsList = allBusinesses;
       if (statusFilter !== 'ALL') {
         docsList = docsList.filter((b: any) => ((b.status || 'ACTIVE').toUpperCase() === statusFilter));
       }
@@ -610,6 +628,9 @@ export async function getPaginatedBusinessesFromFirebase(
       // Fallback if Firestore composite index (e.g. status + createdAt) is missing
       console.warn('Firestore paginated query fallback:', err);
       let allBusinesses = await getBusinessesFromFirebase();
+      if (counts.all === 0 && allBusinesses.length > 0) {
+        counts = computeCountsFromList(allBusinesses);
+      }
       if (statusFilter !== 'ALL') {
         allBusinesses = allBusinesses.filter((b: any) => ((b.status || 'ACTIVE').toUpperCase() === statusFilter));
       }
