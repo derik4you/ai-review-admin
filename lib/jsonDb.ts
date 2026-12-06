@@ -81,7 +81,9 @@ export interface BusinessRecord {
   aiHumanize?: boolean;
   aiCustomPrompt?: string | null;
   createdAt: string;
+  ownerName?: string | null;
   ownerEmail?: string | null;
+  profileCompleted?: boolean;
   assignedStandNumber?: number | null;
   assignedStandUrl?: string | null;
   // ── Admin lifecycle fields (safe defaults: ACTIVE for existing data) ──

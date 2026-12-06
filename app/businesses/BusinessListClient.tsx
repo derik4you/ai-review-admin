@@ -12,6 +12,9 @@ import {
 interface BusinessSummary {
   id: string;
   loginId: string;
+  ownerName?: string | null;
+  ownerEmail?: string | null;
+  profileCompleted?: boolean;
   name: string;
   slug: string;
   category: string;
@@ -379,7 +382,11 @@ export default function BusinessListClient() {
                         <span>{biz.city || biz.location}</span>
                       </span>
                     )}
-                    {biz.hasAiProfile ? (
+                    {biz.profileCompleted === false ? (
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-[#e8f0fe] text-[#1a73e8]">
+                        Profile Pending
+                      </span>
+                    ) : biz.hasAiProfile ? (
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#e6f4ea] text-[#137333] border border-[#ceead6] flex items-center space-x-1">
                         <Sparkles className="w-2.5 h-2.5" />
                         <span>AI Ready</span>
@@ -401,7 +408,13 @@ export default function BusinessListClient() {
                           className="flex-1 py-2.5 px-4 rounded-xl bg-[#137333] hover:bg-[#0d5924] text-white font-bold text-xs flex items-center justify-center space-x-1.5 shadow-sm transition-all disabled:opacity-50"
                         >
                           <Check className="w-4 h-4 stroke-[3]" />
-                          <span>{actionLoading === biz.id ? 'Approving…' : 'Accept & Activate Store'}</span>
+                          <span>
+                            {actionLoading === biz.id
+                              ? 'Approving…'
+                              : biz.profileCompleted === false
+                              ? 'Approve Account'
+                              : 'Accept & Activate Store'}
+                          </span>
                         </button>
 
                         <button
@@ -491,7 +504,11 @@ export default function BusinessListClient() {
                     </td>
 
                     <td className="py-3.5 px-4">
-                      {biz.hasAiProfile ? (
+                      {biz.profileCompleted === false ? (
+                        <span className="inline-flex items-center space-x-1 text-[11px] font-semibold text-[#1a73e8] bg-[#e8f0fe] px-2 py-0.5 rounded-full border border-[#d2e3fc]">
+                          <span>Profile Pending</span>
+                        </span>
+                      ) : biz.hasAiProfile ? (
                         <span className="inline-flex items-center space-x-1 text-[11px] font-semibold text-[#137333] bg-[#e6f4ea] px-2 py-0.5 rounded-full border border-[#ceead6]">
                           <Sparkles className="w-3 h-3 text-[#137333]" />
                           <span>Configured</span>

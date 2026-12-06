@@ -320,7 +320,10 @@ function formatBusinessDoc(docId: string, data: any): BusinessRecord {
     assignedStandNumber: data.assignedStandNumber || null,
     assignedStandUrl: data.assignedStandUrl || null,
     createdAt: data.createdAt || new Date().toISOString(),
+    ownerName: data.ownerName || null,
     ownerEmail: data.ownerEmail || null,
+    profileCompleted: data.profileCompleted !== false,
+    hasAiProfile: !!(data.aiProfile && data.aiProfile.businessPersonality),
     // Admin lifecycle fields — existing documents without status default to ACTIVE
     status: data.status || 'ACTIVE',
     customerFlowEnabled: data.customerFlowEnabled !== false, // true by default
@@ -565,29 +568,63 @@ export async function getPaginatedBusinessesFromFirebase(
   let docsList: any[] = [];
 
   if (search) {
-    // Search condition: Range query / bounded subset
-    const boundedQuery = query(baseQuery, limit(200));
-    const snapshot = await getDocs(boundedQuery);
-    docsList = snapshot.docs.map(d => formatBusinessDoc(d.id, d.data()));
-    
-    docsList = docsList.filter(b => {
+    try {
+      // Search condition: Range query / bounded subset
+      const boundedQuery = query(baseQuery, limit(200));
+      const snapshot = await getDocs(boundedQuery);
+      docsList = snapshot.docs.map(d => formatBusinessDoc(d.id, d.data()));
+    } catch (err) {
+      console.warn('Firestore search query fallback:', err);
+      docsList = await getBusinessesFromFirebase();
+      if (statusFilter !== 'ALL') {
+        docsList = docsList.filter((b: any) => ((b.status || 'ACTIVE').toUpperCase() === statusFilter));
+      }
+      if (categoryFilter !== 'ALL') {
+        docsList = docsList.filter((b: any) => (b.category || '').toLowerCase() === categoryFilter.toLowerCase());
+      }
+    }
+
+    docsList = docsList.filter((b: any) => {
       const mName = (b.name || '').toLowerCase().includes(search);
       const mSlug = (b.slug || '').toLowerCase().includes(search);
-      const mEmail = (b.email || '').toLowerCase().includes(search);
+      const mLogin = (b.loginId || '').toLowerCase().includes(search);
+      const mOwner = (b.ownerName || '').toLowerCase().includes(search);
+      const mEmail = (b.ownerEmail || b.email || '').toLowerCase().includes(search);
       const mCity = (b.city || '').toLowerCase().includes(search);
       const mCat = (b.category || '').toLowerCase().includes(search);
-      return mName || mSlug || mEmail || mCity || mCat;
+      return mName || mSlug || mLogin || mOwner || mEmail || mCity || mCat;
     });
 
+    docsList.sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     total = docsList.length;
     docsList = docsList.slice((page - 1) * limitNum, page * limitNum);
   } else {
-    // NON-SEARCH DIRECT FIRESTORE QUERY: Limit (page * limitNum) directly at database level!
-    const sortField = sortBy === 'name' ? 'name' : 'createdAt';
-    const paginatedQuery = query(baseQuery, orderBy(sortField, sortOrder as any), limit(page * limitNum));
-    const snapshot = await getDocs(paginatedQuery);
-    const allFetched = snapshot.docs.map(d => formatBusinessDoc(d.id, d.data()));
-    docsList = allFetched.slice((page - 1) * limitNum, page * limitNum);
+    try {
+      // NON-SEARCH DIRECT FIRESTORE QUERY: Limit (page * limitNum) directly at database level!
+      const sortField = sortBy === 'name' ? 'name' : 'createdAt';
+      const paginatedQuery = query(baseQuery, orderBy(sortField, sortOrder as any), limit(page * limitNum));
+      const snapshot = await getDocs(paginatedQuery);
+      const allFetched = snapshot.docs.map(d => formatBusinessDoc(d.id, d.data()));
+      docsList = allFetched.slice((page - 1) * limitNum, page * limitNum);
+    } catch (err) {
+      // Fallback if Firestore composite index (e.g. status + createdAt) is missing
+      console.warn('Firestore paginated query fallback:', err);
+      let allBusinesses = await getBusinessesFromFirebase();
+      if (statusFilter !== 'ALL') {
+        allBusinesses = allBusinesses.filter((b: any) => ((b.status || 'ACTIVE').toUpperCase() === statusFilter));
+      }
+      if (categoryFilter !== 'ALL') {
+        allBusinesses = allBusinesses.filter((b: any) => (b.category || '').toLowerCase() === categoryFilter.toLowerCase());
+      }
+      allBusinesses.sort((a: any, b: any) => {
+        if (sortBy === 'name') {
+          return (a.name || '').localeCompare(b.name || '');
+        }
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      });
+      total = allBusinesses.length;
+      docsList = allBusinesses.slice((page - 1) * limitNum, page * limitNum);
+    }
   }
 
   const sanitizedBusinesses = docsList.map(b => sanitizeBusinessRecord(b));

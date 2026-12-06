@@ -41,13 +41,17 @@ export async function POST(
       customerFlowEnabled: (business as any).customerFlowEnabled !== false,
     };
 
+    const isProfileCompleted = (business as any).profileCompleted !== false;
+
     let aiProfile = business.aiProfile;
     let reviewTags = business.reviewTags;
     let positiveTags = business.positiveTags;
-    let aiStatusMessage = 'AI profile exists';
+    let aiStatusMessage = isProfileCompleted
+      ? 'AI profile exists'
+      : 'Owner can now log in to dashboard and create store profile';
 
-    // Generate AI Business Profile & dynamic tags if missing or incomplete
-    if (!aiProfile || !aiProfile.businessPersonality) {
+    // Generate AI Business Profile & dynamic tags only if store profile is already completed
+    if (isProfileCompleted && (!aiProfile || !aiProfile.businessPersonality)) {
       try {
         const { generateBusinessAIProfile } = await import('@/lib/aiService');
         const cleanCity = business.city || (business as any).location || null;
@@ -89,7 +93,7 @@ export async function POST(
     const updated = {
       ...business,
       status: 'ACTIVE' as const,
-      customerFlowEnabled: true,
+      customerFlowEnabled: isProfileCompleted,
       approvedAt: new Date().toISOString(),
       approvedBy: session.email || session.name,
       aiProfile,
@@ -113,6 +117,7 @@ export async function POST(
         status: 'ACTIVE',
         approvedAt: updated.approvedAt,
         approvedBy: updated.approvedBy,
+        profileCompleted: isProfileCompleted,
         aiGenerated: aiStatusMessage,
       },
       metadata: { businessName: business.name, businessSlug: business.slug },
@@ -120,7 +125,9 @@ export async function POST(
 
     return NextResponse.json({
       success: true,
-      message: `Business "${business.name}" approved successfully. ${aiStatusMessage}.`,
+      message: isProfileCompleted
+        ? `Business "${business.name}" approved successfully. ${aiStatusMessage}.`
+        : `Account "${business.name}" approved! ${aiStatusMessage}.`,
       business: updated,
     });
   } catch (error: any) {

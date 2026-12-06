@@ -33,6 +33,9 @@ interface MetricsData {
 interface PendingBusiness {
   id: string;
   loginId: string;
+  ownerName?: string | null;
+  ownerEmail?: string | null;
+  profileCompleted?: boolean;
   name: string;
   category: string;
   city: string | null;
@@ -183,12 +186,27 @@ export default function AdminOverviewPage() {
 
                   <div className="flex flex-wrap gap-1.5 text-[11px] text-[#5f6368]">
                     <span className="font-mono text-[#1a73e8] font-semibold">@{biz.loginId}</span>
-                    <span>•</span>
-                    <span className="font-medium text-[#3c4043]">{biz.category}</span>
-                    {biz.city && (
+                    {biz.profileCompleted === false ? (
                       <>
                         <span>•</span>
-                        <span>{biz.city}</span>
+                        <span className="font-semibold text-[#b06000]">Store profile pending owner setup</span>
+                        {biz.ownerEmail && (
+                          <>
+                            <span>•</span>
+                            <span>{biz.ownerEmail}</span>
+                          </>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <span>•</span>
+                        <span className="font-medium text-[#3c4043]">{biz.category}</span>
+                        {biz.city && (
+                          <>
+                            <span>•</span>
+                            <span>{biz.city}</span>
+                          </>
+                        )}
                       </>
                     )}
                   </div>
@@ -200,7 +218,13 @@ export default function AdminOverviewPage() {
                   className="w-full py-2.5 px-4 rounded-xl bg-[#137333] hover:bg-[#0d5924] text-white font-bold text-xs flex items-center justify-center space-x-1.5 shadow-sm transition-all disabled:opacity-50"
                 >
                   <Check className="w-4 h-4 stroke-[3]" />
-                  <span>{approvingId === biz.id ? 'Activating Store…' : 'Accept & Activate Store'}</span>
+                  <span>
+                    {approvingId === biz.id
+                      ? 'Approving…'
+                      : biz.profileCompleted === false
+                      ? 'Approve Account'
+                      : 'Accept & Activate Store'}
+                  </span>
                 </button>
               </div>
             ))}
