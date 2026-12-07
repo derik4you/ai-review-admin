@@ -57,6 +57,11 @@ export default function AdminOverviewPage() {
         fetch('/api/admin/businesses?status=PENDING&limit=10'),
       ]);
 
+      if (resMetrics.status === 401 || resBusinesses.status === 401) {
+        window.location.href = '/login?error=Please+sign+in+to+access+Admin+Console.';
+        return;
+      }
+
       if (resMetrics.ok) {
         const data = await resMetrics.json();
         setMetrics(data);

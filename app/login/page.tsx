@@ -55,8 +55,7 @@ function AdminLoginForm() {
         throw new Error(data.error || 'Authentication failed');
       }
 
-      router.push('/');
-      router.refresh();
+      window.location.href = '/';
     } catch (err: any) {
       console.error('Google Admin Sign-In error:', err);
       setErrorMessage(err.message || 'Google Sign-In failed.');
@@ -88,8 +87,7 @@ function AdminLoginForm() {
         throw new Error(data.error || 'Authentication failed');
       }
 
-      router.push('/');
-      router.refresh();
+      window.location.href = '/';
     } catch (err: any) {
       setErrorMessage(err.message || 'Login failed. Check your admin credentials.');
     } finally {

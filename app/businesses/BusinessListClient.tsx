@@ -111,6 +111,11 @@ export default function BusinessListClient() {
         signal: abortController.signal,
       });
 
+      if (res.status === 401) {
+        window.location.href = '/login?error=Please+sign+in+to+access+Store+Management.';
+        return;
+      }
+
       if (!res.ok) {
         throw new Error('Failed to fetch businesses');
       }

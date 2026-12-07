@@ -30,6 +30,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     }
   }, []);
 
+  const handleSignOut = async () => {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } catch {}
+    window.location.href = '/login';
+  };
+
   const isLoginPage = pathname?.startsWith('/login');
 
   const navItems = [
@@ -90,13 +97,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   Super Admin
                 </span>
 
-                <Link
-                  href="/api/auth/logout"
-                  className="py-1.5 px-3 rounded-xl border border-[#dadce0] hover:bg-[#f1f3f4] text-xs font-semibold flex items-center space-x-1.5 text-[#5f6368] transition-colors"
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="py-1.5 px-3 rounded-xl border border-[#dadce0] hover:bg-[#f1f3f4] text-xs font-semibold flex items-center space-x-1.5 text-[#5f6368] transition-colors cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span className="hidden xs:inline sm:inline">Sign Out</span>
-                </Link>
+                </button>
               </div>
             </div>
           </header>
