@@ -31,8 +31,21 @@ export interface FeedbackRecord {
   customerName?: string | null;
   customerContact?: string | null;
   message: string;
-  status: 'UNRESOLVED' | 'RESOLVED' | string;
+  status: string;
   createdAt: string;
+}
+
+let firestoreDeniedUntil = 0;
+
+function shouldTryFirestore(): boolean {
+  if (!isBlobEnabled()) return true;
+  return Date.now() > firestoreDeniedUntil;
+}
+
+function handleFirestoreErr(err: any) {
+  if (err?.code === 'permission-denied' && isBlobEnabled()) {
+    firestoreDeniedUntil = Date.now() + 5 * 60 * 1000;
+  }
 }
 
 // ─────────────────────────────────────────────
@@ -108,22 +121,25 @@ export async function checkLoginIdExists(loginId: string): Promise<boolean> {
 // ─────────────────────────────────────────────
 export async function getBusinessById(id: string): Promise<BusinessRecord | null> {
   const cleanId = String(id).trim();
-  try {
-    const docRef = doc(db, 'businesses', cleanId);
-    const snapshot = await getDoc(docRef);
-    if (snapshot.exists()) {
-      return formatBusinessDoc(snapshot.id, snapshot.data());
-    }
+  if (shouldTryFirestore()) {
+    try {
+      const docRef = doc(db, 'businesses', cleanId);
+      const snapshot = await getDoc(docRef);
+      if (snapshot.exists()) {
+        return formatBusinessDoc(snapshot.id, snapshot.data());
+      }
 
-    // Look by field id or slug
-    const colRef = collection(db, 'businesses');
-    const q = query(colRef, where('id', '==', cleanId));
-    const snap = await getDocs(q);
-    if (!snap.empty) {
-      return formatBusinessDoc(snap.docs[0].id, snap.docs[0].data());
+      // Look by field id or slug
+      const colRef = collection(db, 'businesses');
+      const q = query(colRef, where('id', '==', cleanId));
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        return formatBusinessDoc(snap.docs[0].id, snap.docs[0].data());
+      }
+    } catch (err) {
+      handleFirestoreErr(err);
+      console.warn('getBusinessById warning:', err);
     }
-  } catch (err) {
-    console.warn('getBusinessById warning:', err);
   }
 
   if (isBlobEnabled()) {
@@ -162,21 +178,24 @@ export async function getBusinessBySlug(slug: string): Promise<BusinessRecord | 
 // Get ALL businesses
 // ─────────────────────────────────────────────
 export async function getBusinessesFromFirebase(): Promise<BusinessRecord[]> {
-  try {
-    const colRef = collection(db, 'businesses');
-    const snapshot = await getDocs(colRef);
-    const fbList: BusinessRecord[] = [];
+  if (shouldTryFirestore()) {
+    try {
+      const colRef = collection(db, 'businesses');
+      const snapshot = await getDocs(colRef);
+      const fbList: BusinessRecord[] = [];
 
-    snapshot.forEach((d) => {
-      fbList.push(formatBusinessDoc(d.id, d.data()));
-    });
+      snapshot.forEach((d) => {
+        fbList.push(formatBusinessDoc(d.id, d.data()));
+      });
 
-    if (fbList.length > 0) {
-      fbList.forEach((b) => saveJsonBusiness(b));
-      return fbList;
+      if (fbList.length > 0) {
+        fbList.forEach((b) => saveJsonBusiness(b));
+        return fbList;
+      }
+    } catch (err) {
+      handleFirestoreErr(err);
+      console.warn('Firebase getBusinesses warning:', err);
     }
-  } catch (err) {
-    console.warn('Firebase getBusinesses warning:', err);
   }
   if (isBlobEnabled()) {
     const blobList = await getBusinessesFromBlob();
@@ -217,18 +236,23 @@ export async function saveBusinessToFirebase(record: BusinessRecord): Promise<vo
     }
   }
 
-  try {
-    const docId = record.id || record.slug;
-    const docRef = doc(db, 'businesses', docId);
-    const cleanRecord = sanitizeForFirestore(record);
-    await setDoc(docRef, cleanRecord, { merge: true });
-  } catch (err: any) {
-    console.warn('Firebase saveBusiness warning:', err);
-    if (process.env.VERCEL && !blobSaved) {
-      throw new Error(
-        `Database save failed (${err?.code || 'firestore-error'}). Ensure Firestore rules or Blob storage are configured.`
-      );
+  if (shouldTryFirestore()) {
+    try {
+      const docId = record.id || record.slug;
+      const docRef = doc(db, 'businesses', docId);
+      const cleanRecord = sanitizeForFirestore(record);
+      await setDoc(docRef, cleanRecord, { merge: true });
+    } catch (err: any) {
+      handleFirestoreErr(err);
+      console.warn('Firebase saveBusiness warning:', err);
+      if (process.env.VERCEL && !blobSaved) {
+        throw new Error(
+          `Database save failed (${err?.code || 'firestore-error'}). Ensure Firestore rules or Blob storage are configured.`
+        );
+      }
     }
+  } else if (process.env.VERCEL && !blobSaved) {
+    throw new Error('Database save failed: Blob storage write failed.');
   }
 }
 
