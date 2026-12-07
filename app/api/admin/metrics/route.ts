@@ -1,10 +1,14 @@
 import { NextResponse } from 'next/server';
-import { getJsonBusinesses, getJsonStands } from '@/lib/jsonDb';
+import { getBusinessesFromFirebase, getStandsFromFirebase } from '@/lib/firebaseDb';
+
+export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    const businesses = getJsonBusinesses();
-    const stands = getJsonStands();
+    const [businesses, stands] = await Promise.all([
+      getBusinessesFromFirebase(),
+      getStandsFromFirebase(),
+    ]);
 
     const assignedStands = stands.filter((s) => s.status === 'ASSIGNED' || s.businessId).length;
     const unassignedStands = stands.length - assignedStands;

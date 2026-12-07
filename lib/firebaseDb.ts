@@ -6,6 +6,20 @@ import {
   getJsonBusinesses, saveJsonBusiness, getJsonStands, saveJsonStands,
   BusinessRecord, QrStandRecord, BusinessAiProfile, ReviewHistoryRecord, CompetitorInsightRecord
 } from './jsonDb';
+import {
+  isBlobEnabled,
+  saveBusinessToBlob,
+  getBusinessesFromBlob,
+  getBusinessFromBlobById,
+  getBusinessFromBlobBySlug,
+  getBusinessFromBlobByLoginId,
+  saveStandToBlob,
+  getStandsFromBlob,
+  saveFeedbackToBlob,
+  getFeedbacksFromBlob,
+  saveReviewToBlob,
+  getReviewHistoryFromBlob,
+} from './blobDb';
 
 export type { BusinessRecord, QrStandRecord, BusinessAiProfile, ReviewHistoryRecord, CompetitorInsightRecord };
 
@@ -52,6 +66,11 @@ export async function getBusinessByLoginId(loginId: string): Promise<BusinessRec
     console.warn('getBusinessByLoginId warning:', err);
   }
 
+  if (isBlobEnabled()) {
+    const blobBiz = await getBusinessFromBlobByLoginId(clean);
+    if (blobBiz) return formatBusinessDoc(blobBiz.id, blobBiz);
+  }
+
   // Fallback: check local JSON cache
   const jsonBusinesses = getJsonBusinesses();
   return (
@@ -75,6 +94,10 @@ export async function checkLoginIdExists(loginId: string): Promise<boolean> {
     if (!snapshot.empty) return true;
   } catch (err) {
     console.warn('checkLoginIdExists warning:', err);
+  }
+  if (isBlobEnabled()) {
+    const blobBiz = await getBusinessFromBlobByLoginId(clean);
+    if (blobBiz) return true;
   }
   const jsonBusinesses = getJsonBusinesses();
   return jsonBusinesses.some((b) => (b as any).loginId === clean);
@@ -103,6 +126,11 @@ export async function getBusinessById(id: string): Promise<BusinessRecord | null
     console.warn('getBusinessById warning:', err);
   }
 
+  if (isBlobEnabled()) {
+    const blobBiz = await getBusinessFromBlobById(cleanId);
+    if (blobBiz) return formatBusinessDoc(blobBiz.id, blobBiz);
+  }
+
   const jsonBusinesses = getJsonBusinesses();
   return jsonBusinesses.find((b) => b.id === cleanId) || null;
 }
@@ -121,6 +149,10 @@ export async function getBusinessBySlug(slug: string): Promise<BusinessRecord | 
     }
   } catch (err) {
     console.warn('getBusinessBySlug warning:', err);
+  }
+  if (isBlobEnabled()) {
+    const blobBiz = await getBusinessFromBlobBySlug(slug);
+    if (blobBiz) return formatBusinessDoc(blobBiz.id, blobBiz);
   }
   const jsonBusinesses = getJsonBusinesses();
   return jsonBusinesses.find((b) => b.slug === slug) || null;
@@ -146,6 +178,12 @@ export async function getBusinessesFromFirebase(): Promise<BusinessRecord[]> {
   } catch (err) {
     console.warn('Firebase getBusinesses warning:', err);
   }
+  if (isBlobEnabled()) {
+    const blobList = await getBusinessesFromBlob();
+    if (blobList.length > 0) {
+      return blobList.map((b) => formatBusinessDoc(b.id, b));
+    }
+  }
   return getJsonBusinesses();
 }
 
@@ -169,6 +207,16 @@ function sanitizeForFirestore(obj: any): any {
 export async function saveBusinessToFirebase(record: BusinessRecord): Promise<void> {
   saveJsonBusiness(record);
 
+  let blobSaved = false;
+  if (isBlobEnabled()) {
+    try {
+      await saveBusinessToBlob(record);
+      blobSaved = true;
+    } catch (blobErr) {
+      console.warn('Blob saveBusiness warning:', blobErr);
+    }
+  }
+
   try {
     const docId = record.id || record.slug;
     const docRef = doc(db, 'businesses', docId);
@@ -176,9 +224,9 @@ export async function saveBusinessToFirebase(record: BusinessRecord): Promise<vo
     await setDoc(docRef, cleanRecord, { merge: true });
   } catch (err: any) {
     console.warn('Firebase saveBusiness warning:', err);
-    if (process.env.VERCEL) {
+    if (process.env.VERCEL && !blobSaved) {
       throw new Error(
-        `Database save failed (${err?.code || 'firestore-error'}). Ensure Firestore rules or Admin credentials allow writes.`
+        `Database save failed (${err?.code || 'firestore-error'}). Ensure Firestore rules or Blob storage are configured.`
       );
     }
   }
@@ -231,6 +279,9 @@ export async function getStandsFromFirebase(): Promise<QrStandRecord[]> {
   } catch (err) {
     console.warn('Firebase getStands warning:', err);
   }
+  if (isBlobEnabled()) {
+    return getStandsFromBlob();
+  }
   return baseStands;
 }
 
@@ -262,6 +313,24 @@ export async function updateStandInFirebase(
     return s;
   });
   saveJsonStands(updatedList);
+
+  if (isBlobEnabled()) {
+    try {
+      await saveStandToBlob(updateData);
+      if (!isUnbind && businessId) {
+        const existingBiz = await getBusinessById(businessId);
+        if (existingBiz) {
+          await saveBusinessToBlob({
+            ...existingBiz,
+            assignedStandNumber: standNumber,
+            assignedStandUrl: `/q/${standNumber}`,
+          });
+        }
+      }
+    } catch (blobErr) {
+      console.warn('Blob updateStand warning:', blobErr);
+    }
+  }
 
   try {
     // 1. Save to Firestore qr_stands collection
@@ -356,6 +425,23 @@ export async function saveBusinessAiProfile(
   aiProfile: BusinessAiProfile,
   reviewTags?: string[]
 ): Promise<void> {
+  if (isBlobEnabled()) {
+    try {
+      const existing = await getBusinessById(businessId);
+      if (existing) {
+        await saveBusinessToBlob({
+          ...existing,
+          aiProfile,
+          ...(reviewTags && reviewTags.length > 0
+            ? { reviewTags, positiveTags: JSON.stringify(reviewTags) }
+            : {}),
+        });
+      }
+    } catch (blobErr) {
+      console.warn('Blob saveBusinessAiProfile warning:', blobErr);
+    }
+  }
+
   try {
     const docRef = doc(db, 'businesses', businessId);
     const updatePayload: any = {
@@ -414,11 +500,21 @@ export async function getFeedbacksFromFirebase(businessId?: string, status?: str
     return list;
   } catch (err) {
     console.warn('getFeedbacksFromFirebase warning:', err);
+    if (isBlobEnabled()) {
+      return getFeedbacksFromBlob(businessId, status);
+    }
     return [];
   }
 }
 
 export async function saveFeedbackToFirebase(feedback: FeedbackRecord): Promise<void> {
+  if (isBlobEnabled()) {
+    try {
+      await saveFeedbackToBlob(feedback);
+    } catch (blobErr) {
+      console.warn('Blob saveFeedback warning:', blobErr);
+    }
+  }
   try {
     const docRef = doc(db, 'feedbacks', feedback.id);
     await setDoc(docRef, feedback, { merge: true });
@@ -431,6 +527,13 @@ export async function saveFeedbackToFirebase(feedback: FeedbackRecord): Promise<
 // Review History helpers
 // ─────────────────────────────────────────────
 export async function saveReviewToHistory(reviewRecord: ReviewHistoryRecord): Promise<void> {
+  if (isBlobEnabled()) {
+    try {
+      await saveReviewToBlob(reviewRecord);
+    } catch (blobErr) {
+      console.warn('Blob saveReviewToHistory warning:', blobErr);
+    }
+  }
   try {
     const docRef = doc(db, 'reviewHistory', reviewRecord.id);
     await setDoc(docRef, reviewRecord, { merge: true });
@@ -479,6 +582,9 @@ export async function getReviewHistory(businessId: string, limitCount: number = 
     return list.slice(0, limitCount);
   } catch (err) {
     console.warn('getReviewHistory warning:', err);
+    if (isBlobEnabled()) {
+      return getReviewHistoryFromBlob(businessId, limitCount);
+    }
     return [];
   }
 }
@@ -586,6 +692,9 @@ export async function getPaginatedBusinessesFromFirebase(
       // Search condition: Range query / bounded subset
       const boundedQuery = query(baseQuery, limit(200));
       const snapshot = await getDocs(boundedQuery);
+      if (snapshot.empty && counts.all === 0) {
+        throw new Error('Empty Firestore snapshot');
+      }
       docsList = snapshot.docs.map(d => formatBusinessDoc(d.id, d.data()));
     } catch (err) {
       console.warn('Firestore search query fallback:', err);
@@ -622,6 +731,9 @@ export async function getPaginatedBusinessesFromFirebase(
       const sortField = sortBy === 'name' ? 'name' : 'createdAt';
       const paginatedQuery = query(baseQuery, orderBy(sortField, sortOrder as any), limit(page * limitNum));
       const snapshot = await getDocs(paginatedQuery);
+      if (snapshot.empty && counts.all === 0) {
+        throw new Error('Empty Firestore snapshot');
+      }
       const allFetched = snapshot.docs.map(d => formatBusinessDoc(d.id, d.data()));
       docsList = allFetched.slice((page - 1) * limitNum, page * limitNum);
     } catch (err) {
