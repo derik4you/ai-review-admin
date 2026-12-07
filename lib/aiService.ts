@@ -329,7 +329,7 @@ Return ONLY a valid, parseable JSON object matching this exact TypeScript struct
 
   try {
     const response = await ai.models.generateContent({
-      model: 'gemini-2.0-flash',
+      model: 'gemini-2.5-flash',
       contents: prompt,
       config: {
         responseMimeType: 'application/json',
@@ -398,7 +398,7 @@ Return ONLY a valid JSON array of 6-8 strings. Example: ["${meta.tags[0]}", "${m
 
   try {
     const response = await ai.models.generateContent({
-      model: 'gemini-2.0-flash',
+      model: 'gemini-2.5-flash',
       contents: prompt,
       config: {
         responseMimeType: 'application/json',
@@ -460,7 +460,7 @@ Rules:
 
   try {
     const response = await ai.models.generateContent({
-      model: 'gemini-2.0-flash',
+      model: 'gemini-2.5-flash',
       contents: prompt,
       config: {
         temperature: 0.8,

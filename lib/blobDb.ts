@@ -68,11 +68,40 @@ async function listPrefixJson<T>(prefix: string): Promise<T[]> {
   }
 }
 
+async function writeLookupPointers(record: BusinessRecord): Promise<void> {
+  const writes: Promise<void>[] = [];
+  const docId = record.id || record.slug;
+  if (record.loginId) {
+    const cleanLogin = String(record.loginId).trim().toLowerCase();
+    if (cleanLogin) {
+      writes.push(writeJsonToBlob(`db/lookup/login/${encodeURIComponent(cleanLogin)}.json`, { id: docId }));
+    }
+  }
+  if (record.ownerEmail) {
+    const cleanEmail = String(record.ownerEmail).trim().toLowerCase();
+    if (cleanEmail) {
+      writes.push(writeJsonToBlob(`db/lookup/email/${encodeURIComponent(cleanEmail)}.json`, { id: docId }));
+    }
+  }
+  if (record.slug) {
+    const cleanSlug = String(record.slug).trim().toLowerCase();
+    if (cleanSlug) {
+      writes.push(writeJsonToBlob(`db/lookup/slug/${encodeURIComponent(cleanSlug)}.json`, { id: docId }));
+    }
+  }
+  if (writes.length > 0) {
+    await Promise.all(writes).catch(() => {});
+  }
+}
+
 // ─── Businesses ───────────────────────────────────────────────────────────────
 
 export async function saveBusinessToBlob(record: BusinessRecord): Promise<void> {
   const docId = record.id || record.slug;
-  await writeJsonToBlob(`db/businesses/${docId}.json`, record);
+  await Promise.all([
+    writeJsonToBlob(`db/businesses/${docId}.json`, record),
+    writeLookupPointers(record),
+  ]);
 }
 
 export async function getBusinessesFromBlob(): Promise<BusinessRecord[]> {
@@ -97,27 +126,60 @@ export async function getBusinessFromBlobById(id: string): Promise<BusinessRecor
   const direct = await readJsonFromBlob<BusinessRecord>(`db/businesses/${cleanId}.json`);
   if (direct) return direct;
 
+  const seedHit = getJsonBusinesses().find((b) => b.id === cleanId || b.slug === cleanId);
+  if (seedHit) return seedHit;
+
   const all = await getBusinessesFromBlob();
   return all.find((b) => b.id === cleanId || b.slug === cleanId) || null;
 }
 
 export async function getBusinessFromBlobBySlug(slug: string): Promise<BusinessRecord | null> {
+  const cleanSlug = String(slug).trim().toLowerCase();
+  const ptr = await readJsonFromBlob<{ id: string }>(`db/lookup/slug/${encodeURIComponent(cleanSlug)}.json`);
+  if (ptr?.id) {
+    const direct = await readJsonFromBlob<BusinessRecord>(`db/businesses/${ptr.id}.json`);
+    if (direct && (direct.slug || '').toLowerCase() === cleanSlug) return direct;
+  }
+
+  const seedHit = getJsonBusinesses().find((b) => (b.slug || '').toLowerCase() === cleanSlug);
+  if (seedHit) return seedHit;
+
   const all = await getBusinessesFromBlob();
-  return all.find((b) => b.slug === slug) || null;
+  return all.find((b) => (b.slug || '').toLowerCase() === cleanSlug) || null;
 }
 
-export async function getBusinessFromBlobByLoginId(loginId: string): Promise<BusinessRecord | null> {
-  const clean = loginId.trim().toLowerCase();
+export async function getBusinessFromBlobByLoginId(loginIdOrEmail: string): Promise<BusinessRecord | null> {
+  const clean = loginIdOrEmail.trim().toLowerCase();
+  const isEmailInput = clean.includes('@');
   const normalized = clean.replace(/[^a-z0-9]/g, '');
-  const all = await getBusinessesFromBlob();
-  return (
-    all.find((b) => {
+
+  const pointerPaths = isEmailInput
+    ? [`db/lookup/email/${encodeURIComponent(clean)}.json`, `db/lookup/login/${encodeURIComponent(clean)}.json`]
+    : [`db/lookup/login/${encodeURIComponent(clean)}.json`, `db/lookup/login/${encodeURIComponent(clean.replace(/[^a-z0-9_]/g, '_'))}.json`];
+
+  for (const ptrPath of pointerPaths) {
+    const ptr = await readJsonFromBlob<{ id: string }>(ptrPath);
+    if (ptr?.id) {
+      const direct = await readJsonFromBlob<BusinessRecord>(`db/businesses/${ptr.id}.json`);
+      if (direct) return direct;
+    }
+  }
+
+  const blobOnly = await listPrefixJson<BusinessRecord>('db/businesses/');
+  const matchFromList = (listToCheck: BusinessRecord[]) =>
+    listToCheck.find((b) => {
       const bLogin = (b.loginId || '').toLowerCase();
-      const bNorm = bLogin.replace(/[^a-z0-9]/g, '');
-      const bSlugNorm = (b.slug || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-      return bLogin === clean || bNorm === normalized || bSlugNorm === normalized;
-    }) || null
-  );
+      const bEmail = (b.ownerEmail || '').toLowerCase();
+      if (bLogin === clean || (bEmail && bEmail === clean)) return true;
+      if (!isEmailInput) {
+        const bNorm = bLogin.replace(/[^a-z0-9]/g, '');
+        const bSlugNorm = (b.slug || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (bNorm === normalized || bSlugNorm === normalized) return true;
+      }
+      return false;
+    }) || null;
+
+  return matchFromList(blobOnly) || matchFromList(getJsonBusinesses());
 }
 
 // ─── QR Stands ────────────────────────────────────────────────────────────────
@@ -175,4 +237,11 @@ export async function getReviewHistoryFromBlob(
     .filter((r) => r.businessId === businessId)
     .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
     .slice(0, limitCount);
+}
+
+// ─── Audit Logs ───────────────────────────────────────────────────────────────
+
+export async function saveAuditLogToBlob(logEntry: Record<string, any>): Promise<void> {
+  const id = logEntry.logId || `audit-${Date.now()}`;
+  await writeJsonToBlob(`db/auditLogs/${id}.json`, logEntry);
 }

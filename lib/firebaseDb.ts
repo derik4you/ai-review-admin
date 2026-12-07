@@ -38,12 +38,12 @@ export interface FeedbackRecord {
 let firestoreDeniedUntil = 0;
 
 function shouldTryFirestore(): boolean {
-  if (!isBlobEnabled()) return true;
+  if (isBlobEnabled() && process.env.USE_FIRESTORE_PRIMARY !== 'true') return false;
   return Date.now() > firestoreDeniedUntil;
 }
 
 function handleFirestoreErr(err: any) {
-  if (err?.code === 'permission-denied' && isBlobEnabled()) {
+  if (err?.code === 'permission-denied') {
     firestoreDeniedUntil = Date.now() + 5 * 60 * 1000;
   }
 }
@@ -55,28 +55,31 @@ export async function getBusinessByLoginId(loginId: string): Promise<BusinessRec
   const clean = loginId.trim().toLowerCase();
   const normalized = clean.replace(/[^a-z0-9]/g, '');
 
-  try {
-    const colRef = collection(db, 'businesses');
-    const q = query(colRef, where('loginId', '==', clean));
-    const snapshot = await getDocs(q);
-    if (!snapshot.empty) {
-      const d = snapshot.docs[0];
-      const data = d.data();
-      return formatBusinessDoc(d.id, data);
-    }
-
-    // Secondary scan across businesses to match normalized loginId or slug
-    const allDocs = await getDocs(colRef);
-    for (const d of allDocs.docs) {
-      const data = d.data();
-      const docLogin = (data.loginId || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-      const docSlug = (data.slug || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-      if (docLogin === normalized || docSlug === normalized) {
+  if (shouldTryFirestore()) {
+    try {
+      const colRef = collection(db, 'businesses');
+      const q = query(colRef, where('loginId', '==', clean));
+      const snapshot = await getDocs(q);
+      if (!snapshot.empty) {
+        const d = snapshot.docs[0];
+        const data = d.data();
         return formatBusinessDoc(d.id, data);
       }
+
+      // Secondary scan across businesses to match normalized loginId or slug
+      const allDocs = await getDocs(colRef);
+      for (const d of allDocs.docs) {
+        const data = d.data();
+        const docLogin = (data.loginId || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const docSlug = (data.slug || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (docLogin === normalized || docSlug === normalized) {
+          return formatBusinessDoc(d.id, data);
+        }
+      }
+    } catch (err) {
+      handleFirestoreErr(err);
+      console.warn('getBusinessByLoginId warning:', err);
     }
-  } catch (err) {
-    console.warn('getBusinessByLoginId warning:', err);
   }
 
   if (isBlobEnabled()) {
@@ -100,17 +103,20 @@ export async function getBusinessByLoginId(loginId: string): Promise<BusinessRec
 // ─────────────────────────────────────────────
 export async function checkLoginIdExists(loginId: string): Promise<boolean> {
   const clean = loginId.trim().toLowerCase();
-  try {
-    const colRef = collection(db, 'businesses');
-    const q = query(colRef, where('loginId', '==', clean));
-    const snapshot = await getDocs(q);
-    if (!snapshot.empty) return true;
-  } catch (err) {
-    console.warn('checkLoginIdExists warning:', err);
+  if (shouldTryFirestore()) {
+    try {
+      const colRef = collection(db, 'businesses');
+      const q = query(colRef, where('loginId', '==', clean));
+      const snapshot = await getDocs(q);
+      if (!snapshot.empty) return true;
+    } catch (err) {
+      handleFirestoreErr(err);
+      console.warn('checkLoginIdExists warning:', err);
+    }
   }
   if (isBlobEnabled()) {
     const blobBiz = await getBusinessFromBlobByLoginId(clean);
-    if (blobBiz) return true;
+    if (blobBiz && (blobBiz.loginId || '').toLowerCase() === clean) return true;
   }
   const jsonBusinesses = getJsonBusinesses();
   return jsonBusinesses.some((b) => (b as any).loginId === clean);
@@ -155,16 +161,19 @@ export async function getBusinessById(id: string): Promise<BusinessRecord | null
 // Get a single business by slug
 // ─────────────────────────────────────────────
 export async function getBusinessBySlug(slug: string): Promise<BusinessRecord | null> {
-  try {
-    const colRef = collection(db, 'businesses');
-    const q = query(colRef, where('slug', '==', slug));
-    const snapshot = await getDocs(q);
-    if (!snapshot.empty) {
-      const d = snapshot.docs[0];
-      return formatBusinessDoc(d.id, d.data());
+  if (shouldTryFirestore()) {
+    try {
+      const colRef = collection(db, 'businesses');
+      const q = query(colRef, where('slug', '==', slug));
+      const snapshot = await getDocs(q);
+      if (!snapshot.empty) {
+        const d = snapshot.docs[0];
+        return formatBusinessDoc(d.id, d.data());
+      }
+    } catch (err) {
+      handleFirestoreErr(err);
+      console.warn('getBusinessBySlug warning:', err);
     }
-  } catch (err) {
-    console.warn('getBusinessBySlug warning:', err);
   }
   if (isBlobEnabled()) {
     const blobBiz = await getBusinessFromBlobBySlug(slug);
@@ -261,47 +270,50 @@ export async function saveBusinessToFirebase(record: BusinessRecord): Promise<vo
 // ─────────────────────────────────────────────
 export async function getStandsFromFirebase(): Promise<QrStandRecord[]> {
   const baseStands = getJsonStands();
-  try {
-    const colRef = collection(db, 'qr_stands');
-    const snapshot = await getDocs(colRef);
-    const fbStands: QrStandRecord[] = [];
+  if (shouldTryFirestore()) {
+    try {
+      const colRef = collection(db, 'qr_stands');
+      const snapshot = await getDocs(colRef);
+      const fbStands: QrStandRecord[] = [];
 
-    snapshot.forEach((d) => {
-      const data = d.data();
-      fbStands.push({
-        standNumber: Number(data.standNumber),
-        status: (data.status === 'ASSIGNED' ? 'ASSIGNED' : 'UNASSIGNED') as 'ASSIGNED' | 'UNASSIGNED',
-        businessId: data.businessId || null,
-        businessName: data.businessName || null,
-        businessSlug: data.businessSlug || null,
-        updatedAt: data.updatedAt || new Date().toISOString(),
+      snapshot.forEach((d) => {
+        const data = d.data();
+        fbStands.push({
+          standNumber: Number(data.standNumber),
+          status: (data.status === 'ASSIGNED' ? 'ASSIGNED' : 'UNASSIGNED') as 'ASSIGNED' | 'UNASSIGNED',
+          businessId: data.businessId || null,
+          businessName: data.businessName || null,
+          businessSlug: data.businessSlug || null,
+          updatedAt: data.updatedAt || new Date().toISOString(),
+        });
       });
-    });
 
-    const maxStand = Math.max(100, ...baseStands.map((s) => s.standNumber), ...fbStands.map((s) => s.standNumber));
-    const standMap = new Map<number, QrStandRecord>();
+      const maxStand = Math.max(100, ...baseStands.map((s) => s.standNumber), ...fbStands.map((s) => s.standNumber));
+      const standMap = new Map<number, QrStandRecord>();
 
-    for (let i = 1; i <= maxStand; i++) {
-      const existing = baseStands.find((s) => s.standNumber === i);
-      standMap.set(i, existing || {
-        standNumber: i,
-        status: 'UNASSIGNED',
-        businessId: null,
-        businessName: null,
-        businessSlug: null,
-        updatedAt: new Date().toISOString(),
+      for (let i = 1; i <= maxStand; i++) {
+        const existing = baseStands.find((s) => s.standNumber === i);
+        standMap.set(i, existing || {
+          standNumber: i,
+          status: 'UNASSIGNED',
+          businessId: null,
+          businessName: null,
+          businessSlug: null,
+          updatedAt: new Date().toISOString(),
+        });
+      }
+
+      fbStands.forEach((fbStand) => {
+        standMap.set(fbStand.standNumber, fbStand);
       });
+
+      const merged = Array.from(standMap.values()).sort((a, b) => a.standNumber - b.standNumber);
+      saveJsonStands(merged);
+      return merged;
+    } catch (err) {
+      handleFirestoreErr(err);
+      console.warn('Firebase getStands warning:', err);
     }
-
-    fbStands.forEach((fbStand) => {
-      standMap.set(fbStand.standNumber, fbStand);
-    });
-
-    const merged = Array.from(standMap.values()).sort((a, b) => a.standNumber - b.standNumber);
-    saveJsonStands(merged);
-    return merged;
-  } catch (err) {
-    console.warn('Firebase getStands warning:', err);
   }
   if (isBlobEnabled()) {
     return getStandsFromBlob();
@@ -466,29 +478,32 @@ export async function saveBusinessAiProfile(
     }
   }
 
-  try {
-    const docRef = doc(db, 'businesses', businessId);
-    const updatePayload: any = {
-      aiProfile,
-      updatedAt: new Date().toISOString(),
-    };
-    if (reviewTags && reviewTags.length > 0) {
-      updatePayload.reviewTags = reviewTags;
-      updatePayload.positiveTags = JSON.stringify(reviewTags);
-    }
-    await setDoc(docRef, updatePayload, { merge: true });
-
-    // Also update local JSON cache
-    const existing = await getBusinessById(businessId);
-    if (existing) {
-      saveJsonBusiness({
-        ...existing,
+  if (shouldTryFirestore()) {
+    try {
+      const docRef = doc(db, 'businesses', businessId);
+      const updatePayload: any = {
         aiProfile,
-        ...(reviewTags ? { reviewTags, positiveTags: JSON.stringify(reviewTags) } : {}),
-      });
+        updatedAt: new Date().toISOString(),
+      };
+      if (reviewTags && reviewTags.length > 0) {
+        updatePayload.reviewTags = reviewTags;
+        updatePayload.positiveTags = JSON.stringify(reviewTags);
+      }
+      await setDoc(docRef, updatePayload, { merge: true });
+
+      // Also update local JSON cache
+      const existing = await getBusinessById(businessId);
+      if (existing) {
+        saveJsonBusiness({
+          ...existing,
+          aiProfile,
+          ...(reviewTags ? { reviewTags, positiveTags: JSON.stringify(reviewTags) } : {}),
+        });
+      }
+    } catch (err) {
+      handleFirestoreErr(err);
+      console.warn('saveBusinessAiProfile warning:', err);
     }
-  } catch (err) {
-    console.warn('saveBusinessAiProfile warning:', err);
   }
 }
 
@@ -496,39 +511,42 @@ export async function saveBusinessAiProfile(
 // Feedbacks helpers
 // ─────────────────────────────────────────────
 export async function getFeedbacksFromFirebase(businessId?: string, status?: string): Promise<FeedbackRecord[]> {
-  try {
-    const colRef = collection(db, 'feedbacks');
-    let q = query(colRef);
-    if (businessId && businessId !== 'ALL') {
-      q = query(colRef, where('businessId', '==', businessId));
-    }
-    if (status && status !== 'ALL') {
-      q = query(colRef, where('status', '==', status));
-    }
-    const snapshot = await getDocs(q);
-    const list: FeedbackRecord[] = [];
-    snapshot.forEach((d) => {
-      const data = d.data();
-      list.push({
-        id: data.id || d.id,
-        businessId: data.businessId,
-        businessSlug: data.businessSlug,
-        rating: Number(data.rating),
-        customerName: data.customerName || null,
-        customerContact: data.customerContact || null,
-        message: data.message || '',
-        status: data.status || 'UNRESOLVED',
-        createdAt: data.createdAt || new Date().toISOString(),
+  if (shouldTryFirestore()) {
+    try {
+      const colRef = collection(db, 'feedbacks');
+      let q = query(colRef);
+      if (businessId && businessId !== 'ALL') {
+        q = query(colRef, where('businessId', '==', businessId));
+      }
+      if (status && status !== 'ALL') {
+        q = query(colRef, where('status', '==', status));
+      }
+      const snapshot = await getDocs(q);
+      const list: FeedbackRecord[] = [];
+      snapshot.forEach((d) => {
+        const data = d.data();
+        list.push({
+          id: data.id || d.id,
+          businessId: data.businessId,
+          businessSlug: data.businessSlug,
+          rating: Number(data.rating),
+          customerName: data.customerName || null,
+          customerContact: data.customerContact || null,
+          message: data.message || '',
+          status: data.status || 'UNRESOLVED',
+          createdAt: data.createdAt || new Date().toISOString(),
+        });
       });
-    });
-    return list;
-  } catch (err) {
-    console.warn('getFeedbacksFromFirebase warning:', err);
-    if (isBlobEnabled()) {
-      return getFeedbacksFromBlob(businessId, status);
+      return list;
+    } catch (err) {
+      handleFirestoreErr(err);
+      console.warn('getFeedbacksFromFirebase warning:', err);
     }
-    return [];
   }
+  if (isBlobEnabled()) {
+    return getFeedbacksFromBlob(businessId, status);
+  }
+  return [];
 }
 
 export async function saveFeedbackToFirebase(feedback: FeedbackRecord): Promise<void> {
@@ -539,11 +557,14 @@ export async function saveFeedbackToFirebase(feedback: FeedbackRecord): Promise<
       console.warn('Blob saveFeedback warning:', blobErr);
     }
   }
-  try {
-    const docRef = doc(db, 'feedbacks', feedback.id);
-    await setDoc(docRef, feedback, { merge: true });
-  } catch (err) {
-    console.warn('saveFeedbackToFirebase warning:', err);
+  if (shouldTryFirestore()) {
+    try {
+      const docRef = doc(db, 'feedbacks', feedback.id);
+      await setDoc(docRef, feedback, { merge: true });
+    } catch (err) {
+      handleFirestoreErr(err);
+      console.warn('saveFeedbackToFirebase warning:', err);
+    }
   }
 }
 
@@ -558,11 +579,14 @@ export async function saveReviewToHistory(reviewRecord: ReviewHistoryRecord): Pr
       console.warn('Blob saveReviewToHistory warning:', blobErr);
     }
   }
-  try {
-    const docRef = doc(db, 'reviewHistory', reviewRecord.id);
-    await setDoc(docRef, reviewRecord, { merge: true });
-  } catch (err) {
-    console.warn('saveReviewToHistory warning:', err);
+  if (shouldTryFirestore()) {
+    try {
+      const docRef = doc(db, 'reviewHistory', reviewRecord.id);
+      await setDoc(docRef, reviewRecord, { merge: true });
+    } catch (err) {
+      handleFirestoreErr(err);
+      console.warn('saveReviewToHistory warning:', err);
+    }
   }
 }
 
@@ -570,47 +594,53 @@ export async function updateReviewHistoryStatus(
   reviewId: string,
   status: 'generated' | 'copied' | 'redirected'
 ): Promise<void> {
-  try {
-    const docRef = doc(db, 'reviewHistory', reviewId);
-    await updateDoc(docRef, { status, updatedAt: new Date().toISOString() });
-  } catch (err) {
-    console.warn('updateReviewHistoryStatus warning:', err);
+  if (shouldTryFirestore()) {
+    try {
+      const docRef = doc(db, 'reviewHistory', reviewId);
+      await updateDoc(docRef, { status, updatedAt: new Date().toISOString() });
+    } catch (err) {
+      handleFirestoreErr(err);
+      console.warn('updateReviewHistoryStatus warning:', err);
+    }
   }
 }
 
 export async function getReviewHistory(businessId: string, limitCount: number = 100): Promise<ReviewHistoryRecord[]> {
-  try {
-    const colRef = collection(db, 'reviewHistory');
-    const q = query(colRef, where('businessId', '==', businessId));
-    const snapshot = await getDocs(q);
-    const list: ReviewHistoryRecord[] = [];
-    snapshot.forEach((d) => {
-      const data = d.data();
-      list.push({
-        id: data.id || d.id,
-        businessId: data.businessId,
-        businessSlug: data.businessSlug,
-        businessName: data.businessName,
-        generatedReview: data.generatedReview,
-        selectedTags: Array.isArray(data.selectedTags) ? data.selectedTags : [],
-        rating: Number(data.rating) || 5,
-        language: data.language || 'English',
-        customNotes: data.customNotes || '',
-        timestamp: data.timestamp || new Date().toISOString(),
-        status: data.status || 'generated',
+  if (shouldTryFirestore()) {
+    try {
+      const colRef = collection(db, 'reviewHistory');
+      const q = query(colRef, where('businessId', '==', businessId));
+      const snapshot = await getDocs(q);
+      const list: ReviewHistoryRecord[] = [];
+      snapshot.forEach((d) => {
+        const data = d.data();
+        list.push({
+          id: data.id || d.id,
+          businessId: data.businessId,
+          businessSlug: data.businessSlug,
+          businessName: data.businessName,
+          generatedReview: data.generatedReview,
+          selectedTags: Array.isArray(data.selectedTags) ? data.selectedTags : [],
+          rating: Number(data.rating) || 5,
+          language: data.language || 'English',
+          customNotes: data.customNotes || '',
+          timestamp: data.timestamp || new Date().toISOString(),
+          status: data.status || 'generated',
+        });
       });
-    });
 
-    // Sort in memory by timestamp descending
-    list.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-    return list.slice(0, limitCount);
-  } catch (err) {
-    console.warn('getReviewHistory warning:', err);
-    if (isBlobEnabled()) {
-      return getReviewHistoryFromBlob(businessId, limitCount);
+      // Sort in memory by timestamp descending
+      list.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+      return list.slice(0, limitCount);
+    } catch (err) {
+      handleFirestoreErr(err);
+      console.warn('getReviewHistory warning:', err);
     }
-    return [];
   }
+  if (isBlobEnabled()) {
+    return getReviewHistoryFromBlob(businessId, limitCount);
+  }
+  return [];
 }
 
 
@@ -666,6 +696,50 @@ export async function getPaginatedBusinessesFromFirebase(
   const sortBy = options.sortBy || 'createdAt';
   const sortOrder = options.sortOrder || 'desc';
 
+  const computeCountsFromList = (list: any[]) => ({
+    all: list.length,
+    pending: list.filter((b: any) => (b.status || 'ACTIVE').toUpperCase() === 'PENDING').length,
+    active: list.filter((b: any) => (b.status || 'ACTIVE').toUpperCase() === 'ACTIVE').length,
+    suspended: list.filter((b: any) => (b.status || 'ACTIVE').toUpperCase() === 'SUSPENDED').length,
+    rejected: list.filter((b: any) => (b.status || 'ACTIVE').toUpperCase() === 'REJECTED').length,
+    archived: list.filter((b: any) => (b.status || 'ACTIVE').toUpperCase() === 'ARCHIVED').length,
+  });
+
+  if (!shouldTryFirestore()) {
+    let allBusinesses = await getBusinessesFromFirebase();
+    const counts = computeCountsFromList(allBusinesses);
+    if (statusFilter !== 'ALL') {
+      allBusinesses = allBusinesses.filter((b: any) => ((b.status || 'ACTIVE').toUpperCase() === statusFilter));
+    }
+    if (categoryFilter !== 'ALL') {
+      allBusinesses = allBusinesses.filter((b: any) => (b.category || '').toLowerCase() === categoryFilter.toLowerCase());
+    }
+    if (search) {
+      allBusinesses = allBusinesses.filter((b: any) => {
+        const mName = (b.name || '').toLowerCase().includes(search);
+        const mSlug = (b.slug || '').toLowerCase().includes(search);
+        const mLogin = (b.loginId || '').toLowerCase().includes(search);
+        const mOwner = (b.ownerName || '').toLowerCase().includes(search);
+        const mEmail = (b.ownerEmail || b.email || '').toLowerCase().includes(search);
+        const mCity = (b.city || '').toLowerCase().includes(search);
+        const mCat = (b.category || '').toLowerCase().includes(search);
+        return mName || mSlug || mLogin || mOwner || mEmail || mCity || mCat;
+      });
+    }
+    allBusinesses.sort((a: any, b: any) => {
+      if (sortBy === 'name') return (a.name || '').localeCompare(b.name || '');
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+    const total = allBusinesses.length;
+    const docsList = allBusinesses.slice((page - 1) * limitNum, page * limitNum).map(b => sanitizeBusinessRecord(b));
+    const totalPages = Math.ceil(total / limitNum) || 1;
+    return {
+      businesses: docsList,
+      pagination: { page, limit: limitNum, total, totalPages, hasMore: page < totalPages },
+      counts,
+    };
+  }
+
   const colRef = collection(db, 'businesses');
 
   // 1. Parallel Status Count Aggregations directly in Firestore (NO document downloads)
@@ -686,15 +760,6 @@ export async function getPaginatedBusinessesFromFirebase(
     rejected: rejectedSnap.data().count,
     archived: archivedSnap.data().count,
   };
-
-  const computeCountsFromList = (list: any[]) => ({
-    all: list.length,
-    pending: list.filter((b: any) => (b.status || 'ACTIVE').toUpperCase() === 'PENDING').length,
-    active: list.filter((b: any) => (b.status || 'ACTIVE').toUpperCase() === 'ACTIVE').length,
-    suspended: list.filter((b: any) => (b.status || 'ACTIVE').toUpperCase() === 'SUSPENDED').length,
-    rejected: list.filter((b: any) => (b.status || 'ACTIVE').toUpperCase() === 'REJECTED').length,
-    archived: list.filter((b: any) => (b.status || 'ACTIVE').toUpperCase() === 'ARCHIVED').length,
-  });
 
   // 2. Construct targeted Firestore query with server-side filters & limits
   let baseQuery = colRef as any;

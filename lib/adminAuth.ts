@@ -2,6 +2,7 @@
 import { cookies } from 'next/headers';
 import { db } from './firebase';
 import { doc, setDoc } from 'firebase/firestore';
+import { isBlobEnabled, saveAuditLogToBlob } from './blobDb';
 
 const ADMIN_JWT_SECRET = new TextEncoder().encode(
   process.env.ADMIN_JWT_SECRET || 'tagturn-admin-internal-jwt-secret-2026-v1'
@@ -114,14 +115,25 @@ export async function writeAuditLog(entry: {
   after?: Record<string, unknown>;
   metadata?: Record<string, unknown>;
 }): Promise<void> {
+  const logId = `audit-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const payload = {
+    logId,
+    ...entry,
+    timestamp: new Date().toISOString(),
+  };
+
+  if (isBlobEnabled() && process.env.USE_FIRESTORE_PRIMARY !== 'true') {
+    try {
+      await saveAuditLogToBlob(payload);
+    } catch (err) {
+      console.warn('Blob audit log write warning:', err);
+    }
+    return;
+  }
+
   try {
-    const logId = `audit-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const logRef = doc(db, 'auditLogs', logId);
-    await setDoc(logRef, {
-      logId,
-      ...entry,
-      timestamp: new Date().toISOString(),
-    });
+    await setDoc(logRef, payload);
   } catch (err) {
     console.error('Audit log write error:', err);
   }
