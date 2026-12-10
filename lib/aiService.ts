@@ -20,6 +20,7 @@ export type NormalizedCategory =
   | 'SALON'
   | 'CLINIC'
   | 'GYM'
+  | 'SUPPLEMENT_STORE'
   | 'BAKERY'
   | 'CLOTHING_STORE'
   | 'RETAIL'
@@ -35,6 +36,7 @@ export type NormalizedCategory =
 
 export function normalizeCategory(rawCategory: string = ''): NormalizedCategory {
   const clean = (rawCategory || '').trim().toLowerCase();
+  if (/\b(supplement|supplements|protein|proteins|whey|creatine|nutrition|nutraceutical|gainer|gainers|pre-workout|bcaa|vitamin|vitamins)\b/i.test(clean)) return 'SUPPLEMENT_STORE';
   if (/\b(automobile|garage|mechanic|car\s*service|bike\s*service|auto\s*repair|tyre|wheel|workshop|motor)\b|car\s*workshop/i.test(clean)) return 'AUTOMOBILE';
   if (/\b(pet|pets|veterinary|dog|cat)\b|pet\s*shop|pet\s*store|pet\s*supplies/i.test(clean)) return 'PET_SHOP';
   if (/\b(rest|restaurant|dining|dosa|thali|dhaba|bistro|eatery|biryani|burger|pizza)\b|food\s*joint|food\s*restaurant/i.test(clean)) return 'RESTAURANT';
@@ -102,6 +104,13 @@ export const CATEGORY_REGISTRY: Record<NormalizedCategory, CategoryMetadata> = {
     coreVocab: ['workout', 'equipment', 'trainers', 'weights', 'cleanliness', 'atmosphere', 'training guidance', 'facilities'],
     prohibitedCrossTerms: [/\b(delicious food|dinner|cocktails|restaurant|pastry)\b/i, /\b(haircut|hair coloring|stylist|salon)\b/i, /\b(pet food|cat food|dog accessories)\b/i, /\b(doctor consultation|medical surgery|clinic)\b/i],
     tags: ['Modern Equipment', 'Helpful Trainers', 'Clean Environment', 'Great Workout Vibe', 'Spacious Floor', 'Supportive Staff'],
+  },
+  SUPPLEMENT_STORE: {
+    displayName: 'Supplement & Nutrition Store',
+    preferredEntityTerms: ['supplement store', 'nutrition shop', 'protein store'],
+    coreVocab: ['whey protein', 'creatine', 'mass gainers', 'pre-workout', 'authentic supplements', 'product guidance', 'sports nutrition', 'competitive pricing'],
+    prohibitedCrossTerms: [/\b(haircut|hair styling|stylist|salon)\b/i, /\b(doctor consultation|medical surgery|clinic)\b/i, /\b(pet food|dog food|cat supplies)\b/i],
+    tags: ['Authentic Supplements', 'Great Brand Variety', 'Helpful Product Guidance', 'Competitive Pricing', 'Genuine Products', 'Friendly Staff'],
   },
   BAKERY: {
     displayName: 'Bakery',
