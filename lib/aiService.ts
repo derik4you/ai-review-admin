@@ -39,8 +39,8 @@ export function normalizeCategory(rawCategory: string = ''): NormalizedCategory 
   if (/\b(supplement|supplements|protein|proteins|whey|creatine|nutrition|nutraceutical|gainer|gainers|pre-workout|bcaa|vitamin|vitamins)\b/i.test(clean)) return 'SUPPLEMENT_STORE';
   if (/\b(automobile|garage|mechanic|car\s*service|bike\s*service|auto\s*repair|tyre|wheel|workshop|motor)\b|car\s*workshop/i.test(clean)) return 'AUTOMOBILE';
   if (/\b(pet|pets|veterinary|dog|cat)\b|pet\s*shop|pet\s*store|pet\s*supplies/i.test(clean)) return 'PET_SHOP';
-  if (/\b(rest|restaurant|dining|dosa|thali|dhaba|bistro|eatery|biryani|burger|pizza)\b|food\s*joint|food\s*restaurant/i.test(clean)) return 'RESTAURANT';
   if (/\b(cafe|coffee|tea|brew|espresso|boba|beverage)\b|cafe\s*and\s*lounge/i.test(clean)) return 'CAFE';
+  if (/\b(rest|restaurant|dining|dosa|thali|dhaba|bistro|eatery|biryani|burger|pizza)\b|food\s*joint|food\s*restaurant/i.test(clean)) return 'RESTAURANT';
   if (/\b(salon|parlour|parlor|haircut|barber|grooming)\b|hair\s*styl|beauty\s*salon|unisex\s*salon/i.test(clean)) return 'SALON';
   if (/\b(clinic|doctor|dental|dentist|hospital|physiotherapy|pathology)\b|medical\s*clinic|healthcare|eye\s*care/i.test(clean)) return 'CLINIC';
   if (/\b(gym|fitness|crossfit|workout|yoga|pilates|bodybuilding)\b|training\s*center/i.test(clean)) return 'GYM';
@@ -338,7 +338,7 @@ Return ONLY a valid, parseable JSON object matching this exact TypeScript struct
 
   try {
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash-lite',
       contents: prompt,
       config: {
         responseMimeType: 'application/json',
@@ -407,7 +407,7 @@ Return ONLY a valid JSON array of 6-8 strings. Example: ["${meta.tags[0]}", "${m
 
   try {
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash-lite',
       contents: prompt,
       config: {
         responseMimeType: 'application/json',
@@ -469,7 +469,7 @@ Rules:
 
   try {
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash-lite',
       contents: prompt,
       config: {
         temperature: 0.8,

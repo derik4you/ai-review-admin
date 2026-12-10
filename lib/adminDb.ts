@@ -528,7 +528,7 @@ export const DEFAULT_AI_SETTINGS: AiSettingsRecord = {
   maxExclamations: 1,
   globalRules: DEFAULT_GLOBAL_RULES,
   clicheBlacklist: DEFAULT_CLICHE_BLACKLIST,
-  modelName: 'gemini-2.5-flash',
+  modelName: 'gemini-3.5-flash-lite',
   temperature: 0.7,
   maxOutputTokens: 800,
   updatedAt: new Date().toISOString(),
