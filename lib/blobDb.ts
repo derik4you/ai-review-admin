@@ -245,3 +245,25 @@ export async function saveAuditLogToBlob(logEntry: Record<string, any>): Promise
   const id = logEntry.logId || `audit-${Date.now()}`;
   await writeJsonToBlob(`db/auditLogs/${id}.json`, logEntry);
 }
+
+// ─── Shared AI Review Engine Controls ────────────────────────────────────────
+
+export async function getAiSettingsFromBlob<T>(): Promise<T | null> {
+  return readJsonFromBlob<T>('db/ai-control/settings.json');
+}
+
+export async function saveAiSettingsToBlob<T>(settings: T): Promise<void> {
+  await writeJsonToBlob('db/ai-control/settings.json', settings);
+}
+
+export async function getPromptVersionsFromBlob<T>(): Promise<T[]> {
+  return listPrefixJson<T>('db/ai-control/versions/');
+}
+
+export async function getPromptVersionFromBlob<T>(id: string): Promise<T | null> {
+  return readJsonFromBlob<T>(`db/ai-control/versions/${id}.json`);
+}
+
+export async function savePromptVersionToBlob<T extends { id: string }>(version: T): Promise<void> {
+  await writeJsonToBlob(`db/ai-control/versions/${version.id}.json`, version);
+}

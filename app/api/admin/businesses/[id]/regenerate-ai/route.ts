@@ -66,9 +66,43 @@ export async function POST(
 
       newAiProfile = result.aiProfile;
       newTags = result.reviewTags;
+      if (result.methodUsed === 'deterministic_fallback') {
+        methodUsed = 'deterministic_fallback';
+      }
     } catch (err: any) {
       console.warn(`[AI Regeneration] Gemini call failed for ${business.name}:`, err);
-      // Fallback: If existing profile has valid personality, PRESERVE IT!
+      methodUsed = 'deterministic_fallback';
+    }
+
+    // If Admin Panel lacks GEMINI_API_KEY or fell back locally, delegate to main app which holds GEMINI_API_KEY
+    if (methodUsed !== 'gemini') {
+      const mainAppUrl = (process.env.MAIN_APP_URL || process.env.NEXT_PUBLIC_MAIN_APP_URL || 'https://ai-review-ecru.vercel.app').replace(/\/$/, '');
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 12000);
+        const delegateRes = await fetch(`${mainAppUrl}/api/generate-tags`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({ businessId: business.id, forceRegenerateProfile: true }),
+        });
+        clearTimeout(timer);
+        if (delegateRes.ok) {
+          const delegateData = await delegateRes.json();
+          if (delegateData?.aiProfile?.businessPersonality && delegateData.methodUsed === 'gemini') {
+            newAiProfile = delegateData.aiProfile;
+            newTags = Array.isArray(delegateData.reviewTags) && delegateData.reviewTags.length
+              ? delegateData.reviewTags
+              : newTags;
+            methodUsed = 'gemini';
+          }
+        }
+      } catch (delegateErr) {
+        console.warn('[AI Regeneration] Main app delegation warning:', delegateErr);
+      }
+    }
+
+    if (methodUsed !== 'gemini' && !newAiProfile) {
       if (beforeAiProfile && beforeAiProfile.businessPersonality) {
         newAiProfile = beforeAiProfile;
         newTags = business.reviewTags || [];

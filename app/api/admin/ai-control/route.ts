@@ -110,6 +110,26 @@ export async function PATCH(req: Request) {
       }
     }
 
+    if (body.temperature !== undefined) {
+      const temp = Number(body.temperature);
+      if (isNaN(temp) || temp < 0.1 || temp > 1.5) {
+        return NextResponse.json(
+          { error: 'Validation Error: Temperature must be between 0.1 and 1.5.' },
+          { status: 400 }
+        );
+      }
+    }
+
+    if (body.maxOutputTokens !== undefined) {
+      const tok = Number(body.maxOutputTokens);
+      if (isNaN(tok) || tok < 60 || tok > 2048) {
+        return NextResponse.json(
+          { error: 'Validation Error: Max output tokens must be between 60 and 2048.' },
+          { status: 400 }
+        );
+      }
+    }
+
     // Role-specific check: only SUPER_ADMIN can toggle AI master switches
     if (
       (body.aiEnabled !== undefined || body.reviewGenerationEnabled !== undefined) &&

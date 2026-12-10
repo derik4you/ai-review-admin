@@ -234,7 +234,7 @@ export function generateFallbackProfile(business: {
   description?: string | null;
   keywords?: string;
   services?: string | string[] | null;
-}): { aiProfile: BusinessAiProfile; reviewTags: string[] } {
+}): { aiProfile: BusinessAiProfile; reviewTags: string[]; methodUsed?: 'gemini' | 'deterministic_fallback' } {
   const name = business.name || 'Our Business';
   const cat = business.category || 'General Business';
   const normalized = normalizeCategory(cat);
@@ -247,27 +247,29 @@ export function generateFallbackProfile(business: {
     : typeof business.services === 'string' && business.services
     ? business.services.split(',').map((s) => s.trim()).filter(Boolean)
     : meta.coreVocab.slice(0, 3);
+  const firstItem = parsedServices[0] || entityTerm;
+  const secondItem = parsedServices[1] || meta.coreVocab[1] || 'good options';
 
   const aiProfile: BusinessAiProfile = {
-    businessPersonality: `Welcoming, dependable, customer-focused ${entityTerm}${loc}`,
+    businessPersonality: `Down-to-earth, dependable ${entityTerm}${loc}`,
     customerType: ['Local residents', 'First-time visitors', 'Regular customers', 'Value-conscious customers'],
     uniqueSellingPoints: [
-      `Attentive and friendly customer service`,
-      `Consistently high quality across all ${entityTerm} offerings`,
-      `Welcoming atmosphere and fair transparent pricing`,
+      `Helpful staff who explain options clearly`,
+      `Reliable quality across ${parsedServices.slice(0, 3).join(', ') || entityTerm}`,
+      `Fair pricing without pushy upselling`,
     ],
     importantFeatures: parsedServices.slice(0, 4),
     commonCustomerExperiences: [
-      `Quick and hassle-free assistance upon arrival`,
-      `Warm interactions with knowledgeable team members`,
-      `Leaving satisfied and returning regularly`,
+      `Getting straight answers from staff about ${firstItem}`,
+      `Finding genuine ${secondItem} in stock`,
+      `Quick billing and casual repeat visits`,
     ],
-    preferredReviewStyle: 'Authentic, friendly conversational tone sharing real personal highlights',
-    wordsToUse: ['friendly', 'welcoming', 'recommended', 'smooth experience', 'worth visiting', 'great quality'],
-    wordsToAvoid: ['exceptional establishment', 'synergistic organization', 'top-notch establishment', 'world-class conglomerate'],
+    preferredReviewStyle: 'Casual everyday customer voice typed quickly on a phone, no emojis or hype',
+    wordsToUse: ['helpful', 'genuine', 'neat', 'quick', 'clear', 'reasonable'],
+    wordsToAvoid: ['exceptional establishment', 'smooth experience', 'hassle-free', 'top-notch', '5 stars', 'game changer'],
     reviewExamples: [
-      `Great experience at ${name}! The team was helpful and everything went smoothly.`,
-      `Loved the service and friendly atmosphere at ${name}. 5 stars!`,
+      `Stopped by ${name} for ${firstItem.toLowerCase()}. Staff helped me pick the right option and pricing was fair.`,
+      `Picked up what I needed at ${name} without any wait. Clean place and helpful team.`,
     ],
     suggestedKeywords: [name, cat, ...(business.city ? [business.city] : []), ...parsedServices.slice(0, 3)],
     lastGeneratedAt: new Date().toISOString(),
@@ -276,6 +278,7 @@ export function generateFallbackProfile(business: {
   return {
     aiProfile,
     reviewTags: meta.tags,
+    methodUsed: 'deterministic_fallback',
   };
 }
 
@@ -293,7 +296,7 @@ export async function generateBusinessAIProfile(business: {
   keywords?: string;
   website?: string | null;
   instagram?: string | null;
-}): Promise<{ aiProfile: BusinessAiProfile; reviewTags: string[] }> {
+}): Promise<{ aiProfile: BusinessAiProfile; reviewTags: string[]; methodUsed?: 'gemini' | 'deterministic_fallback' }> {
   const ai = getGeminiClient();
   if (!ai) {
     return generateFallbackProfile(business);
@@ -302,8 +305,8 @@ export async function generateBusinessAIProfile(business: {
   const normalized = normalizeCategory(business.category);
   const meta = CATEGORY_REGISTRY[normalized] || CATEGORY_REGISTRY.CUSTOM;
 
-  const prompt = `You are an expert AI business analyst for a Google Business Growth & Reputation system.
-Analyze the following business and generate a rich Customer Review Intelligence Profile (JSON).
+  const prompt = `You are an expert local-business analyst for a human-sounding Google Maps review assistant.
+Analyze the following store profile and generate a natural Customer Review Intelligence Profile (JSON) grounded strictly in its real offerings.
 
 Business Details:
 - Name: "${business.name}"
@@ -315,23 +318,24 @@ Business Details:
 - Website: "${business.website || 'None'}"
 - Instagram: "${business.instagram || 'None'}"
 
-CRITICAL CATEGORY INTELLIGENCE & INSTRUCTIONS:
+CRITICAL CATEGORY & HUMANIZATION INSTRUCTIONS:
 1. This business belongs strictly to the "${meta.displayName}" vertical (Key: ${normalized}).
-2. Focus customer experiences around: ${meta.coreVocab.join(', ')}.
-3. Explicitly avoid cross-category terms such as haircuts/salons for food/medical, or doctor terms for restaurants/salons.
-4. Generate 6 business-specific customer experience tags appropriate for ${meta.displayName}.
+2. Focus customer experiences around the actual store profile details above AND category vocabulary: ${meta.coreVocab.join(', ')}.
+3. Explicitly avoid cross-category terms (no gym workout equipment for a supplement shop; no haircuts/salons for food/medical).
+4. Use plain everyday customer words (never AI cliché phrases like "smooth experience", "hassle-free", "top-notch", "exceeded expectations", "game changer", "5 stars!") and include ZERO emojis anywhere in reviewExamples or wordsToUse.
+5. Generate 6 short business-specific customer experience tags matching ${meta.displayName} and the store's actual services.
 
 Return ONLY a valid, parseable JSON object matching this exact TypeScript structure:
 {
-  "businessPersonality": "string describing personality",
+  "businessPersonality": "string describing personality in plain human language",
   "customerType": ["string", "string", "string"],
   "uniqueSellingPoints": ["string", "string", "string"],
   "importantFeatures": ["string", "string", "string"],
   "commonCustomerExperiences": ["string", "string", "string"],
-  "preferredReviewStyle": "string describing natural review style",
+  "preferredReviewStyle": "casual everyday tone, no emojis, paraphrased real products",
   "wordsToUse": ["string", "string", "string", "string"],
-  "wordsToAvoid": ["string", "string", "string", "string"],
-  "reviewExamples": ["string", "string"],
+  "wordsToAvoid": ["smooth experience", "hassle-free", "top-notch", "5 stars"],
+  "reviewExamples": ["natural zero-emoji review 1", "natural zero-emoji review 2"],
   "suggestedKeywords": ["string", "string", "string"],
   "reviewTags": ["Tag 1", "Tag 2", "Tag 3", "Tag 4", "Tag 5", "Tag 6"]
 }`;
@@ -369,7 +373,7 @@ Return ONLY a valid, parseable JSON object matching this exact TypeScript struct
       lastGeneratedAt: new Date().toISOString(),
     };
 
-    return { aiProfile, reviewTags: tags };
+    return { aiProfile, reviewTags: tags, methodUsed: 'gemini' };
   } catch (err) {
     console.warn('generateBusinessAIProfile error, using deterministic fallback:', err);
     return generateFallbackProfile(business);

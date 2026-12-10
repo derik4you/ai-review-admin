@@ -22,6 +22,14 @@ import {
   where,
 } from 'firebase/firestore';
 import type { AdminUserRecord } from './adminAuth';
+import {
+  isBlobEnabled,
+  getAiSettingsFromBlob,
+  saveAiSettingsToBlob,
+  getPromptVersionsFromBlob,
+  getPromptVersionFromBlob,
+  savePromptVersionToBlob,
+} from './blobDb';
 
 // ─────────────────────────────────────────────
 // Admin Users
@@ -465,6 +473,8 @@ export interface AiSettingsRecord {
   maxWords: number;
   maxEmojis: number;
   maxExclamations: number;
+  humanizeMode: boolean;
+  useStoreIntelligence: boolean;
   globalRules: string[];
   clicheBlacklist: ClicheItem[];
   modelName: string;
@@ -487,25 +497,34 @@ export interface AiPromptVersionRecord {
 }
 
 export const DEFAULT_CLICHE_BLACKLIST: ClicheItem[] = [
-  { id: 'cliche-1', phrase: 'Honestly, one of the best...', active: true },
-  { id: 'cliche-2', phrase: 'Had an amazing experience...', active: true },
-  { id: 'cliche-3', phrase: 'Highly recommend...', active: true },
-  { id: 'cliche-4', phrase: 'This place is genuinely...', active: true },
-  { id: 'cliche-5', phrase: 'Really impressed...', active: true },
-  { id: 'cliche-6', phrase: 'Look no further...', active: true },
+  { id: 'cliche-1', phrase: 'Honestly, one of the best', active: true },
+  { id: 'cliche-2', phrase: 'Had an amazing experience', active: true },
+  { id: 'cliche-3', phrase: 'Highly recommend', active: true },
+  { id: 'cliche-4', phrase: 'This place is genuinely', active: true },
+  { id: 'cliche-5', phrase: 'Really impressed', active: true },
+  { id: 'cliche-6', phrase: 'Look no further', active: true },
   { id: 'cliche-7', phrase: '5 stars!', active: true },
   { id: 'cliche-8', phrase: 'Exceptional establishment', active: true },
   { id: 'cliche-9', phrase: 'Great experience overall', active: true },
+  { id: 'cliche-10', phrase: 'smooth experience', active: true },
+  { id: 'cliche-11', phrase: 'without any hassle', active: true },
+  { id: 'cliche-12', phrase: 'hassle-free', active: true },
+  { id: 'cliche-13', phrase: 'top-notch', active: true },
+  { id: 'cliche-14', phrase: 'exceeded my expectations', active: true },
+  { id: 'cliche-15', phrase: 'game changer', active: true },
+  { id: 'cliche-16', phrase: 'for my goals', active: true },
+  { id: 'cliche-17', phrase: 'right here in', active: true },
 ];
 
 export const DEFAULT_GLOBAL_RULES: string[] = [
-  'Sound like a real, authentic customer sharing a genuine first-hand visit',
-  'Mention direct experiences, specific items or staff interactions rather than vague praise',
-  'Avoid marketing adjectives, buzzwords, and promotional hype',
-  'Match rating sentiment strictly (positive for 5-star, balanced/fair for lower ratings)',
-  'Do not invent nonexistent products, services or doctor names',
+  'Write like a real customer typing quickly on their phone — use everyday words, contractions (it’s, didn’t, wasn’t), and varied sentence lengths',
+  'Never copy bulleted store service labels verbatim; paraphrase products and services into casual everyday speech',
+  'Start every review from a different natural angle — never open consecutive drafts with "Visited", "Stopped by", or "Picked up"',
+  'Do not include any emojis, star symbols, or marketing hype adjectives',
+  'Match rating sentiment strictly (relaxed appreciation for 5-star, balanced/fair for lower ratings)',
+  'Do not invent nonexistent products, services, staff names, or doctor names',
   'Strictly adhere to the specific business category vertical vocabulary',
-  'Use the business AI intelligence profile and customer-selected tags naturally',
+  'Combine Store Profile details (services, description, keywords, location) with AI Intelligence naturally',
   'Integrate customer-provided custom notes with highest priority',
 ];
 
@@ -522,14 +541,16 @@ export const DEFAULT_AI_SETTINGS: AiSettingsRecord = {
   defaultReviewLength: 'medium',
   defaultTone: 'casual',
   locationMentionPercentage: 40,
-  minWords: 15,
-  maxWords: 40,
-  maxEmojis: 1,
+  minWords: 14,
+  maxWords: 38,
+  maxEmojis: 0,
   maxExclamations: 1,
+  humanizeMode: true,
+  useStoreIntelligence: true,
   globalRules: DEFAULT_GLOBAL_RULES,
   clicheBlacklist: DEFAULT_CLICHE_BLACKLIST,
   modelName: 'gemini-3.5-flash-lite',
-  temperature: 0.7,
+  temperature: 0.9,
   maxOutputTokens: 800,
   updatedAt: new Date().toISOString(),
   updatedBy: 'SYSTEM',
@@ -537,17 +558,17 @@ export const DEFAULT_AI_SETTINGS: AiSettingsRecord = {
 
 export const INITIAL_PROMPT_VERSION: AiPromptVersionRecord = {
   id: 'prompt-v1-production',
-  version: 'v1.0.0',
-  name: 'Production Natural Review Engine',
-  description: 'Baseline production prompt version with dynamic sentence variation, location intelligence, customer personas, and anti-cliché filters.',
+  version: 'v1.1.0',
+  name: 'Humanized Natural Review Engine',
+  description: 'Humanized Google-safe review engine: zero emojis, varied openings, casual conversational cadence, and full Store Profile + AI Intelligence grounding.',
   globalRules: DEFAULT_GLOBAL_RULES,
-  systemInstructionTemplate: 'You are an authentic local customer leaving a short, natural Google review.',
+  systemInstructionTemplate: 'You are a regular local customer quickly jotting down an authentic, casual Google Maps review in everyday language without any emojis or marketing buzzwords.',
   createdBy: 'SYSTEM',
   createdAt: new Date().toISOString(),
   active: true,
 };
 
-// ── In-Memory Configuration Cache with 60s TTL ──────────────────────────────
+// ── In-Memory Configuration Cache with short TTL so Admin edits propagate fast ─
 let aiConfigCache: {
   settings: AiSettingsRecord | null;
   activePrompt: AiPromptVersionRecord | null;
@@ -558,7 +579,7 @@ let aiConfigCache: {
   cachedAt: 0,
 };
 
-const CACHE_TTL_MS = 60 * 1000; // 60 seconds
+const CACHE_TTL_MS = 10 * 1000; // 10 seconds
 
 export function invalidateAiConfigCache(): void {
   aiConfigCache = { settings: null, activePrompt: null, cachedAt: 0 };
@@ -569,22 +590,34 @@ let aiSeedPromise: Promise<void> | null = null;
 export async function seedDefaultAiConfigIfEmpty(): Promise<void> {
   if (aiSeedPromise) return aiSeedPromise;
   aiSeedPromise = (async () => {
+    if (isBlobEnabled()) {
+      try {
+        const existingSettings = await getAiSettingsFromBlob<AiSettingsRecord>();
+        if (!existingSettings) {
+          await saveAiSettingsToBlob(DEFAULT_AI_SETTINGS);
+        }
+        const existingVersions = await getPromptVersionsFromBlob<AiPromptVersionRecord>();
+        if (existingVersions.length === 0) {
+          await savePromptVersionToBlob(INITIAL_PROMPT_VERSION);
+        }
+        return;
+      } catch (err) {
+        console.warn('[AI Control] Blob seeding warning:', err);
+      }
+    }
+
     try {
-      // 1. Check & seed AI Settings
       const settingsDocRef = doc(db, 'aiSettings', 'global');
       const settingsSnap = await getDoc(settingsDocRef);
       if (!settingsSnap.exists()) {
         await setDoc(settingsDocRef, DEFAULT_AI_SETTINGS);
-        console.log('[AI Control] Seeded default global AI settings into Firestore.');
       }
 
-      // 2. Check & seed Active Prompt Version
       const promptColRef = collection(db, 'aiPromptVersions');
       const promptSnap = await getDocs(promptColRef);
       if (promptSnap.empty) {
         const promptDocRef = doc(db, 'aiPromptVersions', INITIAL_PROMPT_VERSION.id);
         await setDoc(promptDocRef, INITIAL_PROMPT_VERSION);
-        console.log('[AI Control] Seeded baseline active prompt version into Firestore.');
       }
     } catch (err) {
       console.warn('[AI Control] Seeding check error:', err);
@@ -597,6 +630,21 @@ export async function getAiSettings(): Promise<AiSettingsRecord> {
   const now = Date.now();
   if (aiConfigCache.settings && now - aiConfigCache.cachedAt < CACHE_TTL_MS) {
     return aiConfigCache.settings;
+  }
+
+  if (isBlobEnabled()) {
+    try {
+      let data = await getAiSettingsFromBlob<AiSettingsRecord>();
+      if (!data) {
+        await saveAiSettingsToBlob(DEFAULT_AI_SETTINGS);
+        data = DEFAULT_AI_SETTINGS;
+      }
+      aiConfigCache.settings = { ...DEFAULT_AI_SETTINGS, ...data };
+      aiConfigCache.cachedAt = now;
+      return aiConfigCache.settings;
+    } catch (err) {
+      console.warn('getAiSettings Blob error:', err);
+    }
   }
 
   try {
@@ -620,7 +668,6 @@ export async function saveAiSettings(
   updates: Partial<AiSettingsRecord>,
   adminId: string
 ): Promise<AiSettingsRecord> {
-  await seedDefaultAiConfigIfEmpty();
   const current = await getAiSettings();
 
   const updated: AiSettingsRecord = {
@@ -631,6 +678,15 @@ export async function saveAiSettings(
     updatedBy: adminId,
   };
 
+  if (isBlobEnabled()) {
+    await saveAiSettingsToBlob(updated);
+    invalidateAiConfigCache();
+    aiConfigCache.settings = updated;
+    aiConfigCache.cachedAt = Date.now();
+    return updated;
+  }
+
+  await seedDefaultAiConfigIfEmpty();
   const docRef = doc(db, 'aiSettings', 'global');
   const clean: Record<string, any> = {};
   for (const [k, v] of Object.entries(updated)) {
@@ -643,6 +699,19 @@ export async function saveAiSettings(
 }
 
 export async function getAllPromptVersions(): Promise<AiPromptVersionRecord[]> {
+  if (isBlobEnabled()) {
+    try {
+      let versions = await getPromptVersionsFromBlob<AiPromptVersionRecord>();
+      if (versions.length === 0) {
+        await savePromptVersionToBlob(INITIAL_PROMPT_VERSION);
+        versions = [INITIAL_PROMPT_VERSION];
+      }
+      return versions.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    } catch (err) {
+      console.warn('getAllPromptVersions Blob error:', err);
+    }
+  }
+
   try {
     await seedDefaultAiConfigIfEmpty();
     const colRef = collection(db, 'aiPromptVersions');
@@ -661,6 +730,15 @@ export async function getAllPromptVersions(): Promise<AiPromptVersionRecord[]> {
 }
 
 export async function getPromptVersionById(id: string): Promise<AiPromptVersionRecord | null> {
+  if (isBlobEnabled()) {
+    try {
+      const found = await getPromptVersionFromBlob<AiPromptVersionRecord>(id);
+      if (found) return found;
+    } catch (err) {
+      console.warn('getPromptVersionById Blob error:', err);
+    }
+  }
+
   try {
     await seedDefaultAiConfigIfEmpty();
     const docRef = doc(db, 'aiPromptVersions', id);
@@ -676,6 +754,18 @@ export async function getActivePromptVersion(): Promise<AiPromptVersionRecord> {
   const now = Date.now();
   if (aiConfigCache.activePrompt && now - aiConfigCache.cachedAt < CACHE_TTL_MS) {
     return aiConfigCache.activePrompt;
+  }
+
+  if (isBlobEnabled()) {
+    try {
+      const versions = await getAllPromptVersions();
+      const active = versions.find((v) => v.active) || versions[0] || INITIAL_PROMPT_VERSION;
+      aiConfigCache.activePrompt = active;
+      aiConfigCache.cachedAt = now;
+      return active;
+    } catch (err) {
+      console.warn('getActivePromptVersion Blob error:', err);
+    }
   }
 
   try {
@@ -697,6 +787,12 @@ export async function getActivePromptVersion(): Promise<AiPromptVersionRecord> {
 }
 
 export async function savePromptVersion(version: AiPromptVersionRecord): Promise<void> {
+  if (isBlobEnabled()) {
+    await savePromptVersionToBlob(version);
+    invalidateAiConfigCache();
+    return;
+  }
+
   const docRef = doc(db, 'aiPromptVersions', version.id);
   const clean: Record<string, any> = {};
   for (const [k, v] of Object.entries(version)) {

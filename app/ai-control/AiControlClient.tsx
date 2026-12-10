@@ -323,7 +323,7 @@ export default function AiControlClient() {
       {loading && !settings ? (
         <div className="p-16 text-center space-y-3">
           <RefreshCw className="w-8 h-8 text-[#58a6ff] animate-spin mx-auto" />
-          <div className="text-xs text-[#8b949e]">Loading AI settings from Firestore...</div>
+          <div className="text-xs text-[#8b949e]">Loading AI Review Engine Controls...</div>
         </div>
       ) : settings ? (
         <>
@@ -374,6 +374,32 @@ export default function AiControlClient() {
                       className="p-1 text-[#58a6ff]"
                     >
                       {settings.dynamicTagsEnabled ? <ToggleRight className="w-7 h-7 text-[#3fb950]" /> : <ToggleLeft className="w-7 h-7 text-[#8b949e]" />}
+                    </button>
+                  </div>
+
+                  <div className="p-4 rounded-xl bg-[#0d1117] border border-[#21262d] flex items-center justify-between">
+                    <div>
+                      <div className="font-bold text-[#e6edf3]">Humanize Reviews (Anti-AI)</div>
+                      <div className="text-[11px] text-[#8b949e]">Natural casual voice, varied openings</div>
+                    </div>
+                    <button
+                      onClick={() => handleSaveSettings({ humanizeMode: settings.humanizeMode === false })}
+                      className="p-1 text-[#58a6ff]"
+                    >
+                      {settings.humanizeMode !== false ? <ToggleRight className="w-7 h-7 text-[#3fb950]" /> : <ToggleLeft className="w-7 h-7 text-[#8b949e]" />}
+                    </button>
+                  </div>
+
+                  <div className="p-4 rounded-xl bg-[#0d1117] border border-[#21262d] flex items-center justify-between">
+                    <div>
+                      <div className="font-bold text-[#e6edf3]">Use Store Profile & AI Intelligence</div>
+                      <div className="text-[11px] text-[#8b949e]">Inject per-store services, USPs & location</div>
+                    </div>
+                    <button
+                      onClick={() => handleSaveSettings({ useStoreIntelligence: settings.useStoreIntelligence === false })}
+                      className="p-1 text-[#58a6ff]"
+                    >
+                      {settings.useStoreIntelligence !== false ? <ToggleRight className="w-7 h-7 text-[#3fb950]" /> : <ToggleLeft className="w-7 h-7 text-[#8b949e]" />}
                     </button>
                   </div>
                 </div>
@@ -481,6 +507,45 @@ export default function AiControlClient() {
                       onChange={(e) => handleSaveSettings({ maxWords: Number(e.target.value) })}
                       className="w-full p-2 rounded-xl border border-[#30363d] bg-[#0d1117] text-[#e6edf3] outline-none"
                     />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[#8b949e] font-semibold">Max Emojis Allowed</label>
+                    <select
+                      value={settings.maxEmojis ?? 0}
+                      onChange={(e) => handleSaveSettings({ maxEmojis: Number(e.target.value) })}
+                      className="w-full p-2.5 rounded-xl border border-[#30363d] bg-[#0d1117] text-[#e6edf3] outline-none"
+                    >
+                      <option value={0}>0 — No Emojis (Most Natural / Google-Safe)</option>
+                      <option value={1}>1 — At Most 1 Emoji</option>
+                      <option value={2}>2 — Up to 2 Emojis</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[#8b949e] font-semibold">Max Exclamations ({settings.maxExclamations ?? 1})</label>
+                    <select
+                      value={settings.maxExclamations ?? 1}
+                      onChange={(e) => handleSaveSettings({ maxExclamations: Number(e.target.value) })}
+                      className="w-full p-2.5 rounded-xl border border-[#30363d] bg-[#0d1117] text-[#e6edf3] outline-none"
+                    >
+                      <option value={0}>0 — Calm / Understated</option>
+                      <option value={1}>1 — Natural (Recommended)</option>
+                      <option value={2}>2 — Expressive</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[#8b949e] font-semibold">Default Writing Tone</label>
+                    <select
+                      value={settings.defaultTone || 'casual'}
+                      onChange={(e: any) => handleSaveSettings({ defaultTone: e.target.value })}
+                      className="w-full p-2.5 rounded-xl border border-[#30363d] bg-[#0d1117] text-[#e6edf3] outline-none"
+                    >
+                      <option value="casual">Casual Everyday Customer</option>
+                      <option value="warm">Warm & Appreciative</option>
+                      <option value="professional">Polite & Direct</option>
+                    </select>
                   </div>
                 </div>
               </div>
@@ -721,19 +786,44 @@ export default function AiControlClient() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-                <div className="p-4 rounded-xl bg-[#0d1117] border border-[#21262d] space-y-1">
-                  <div className="text-[#8b949e]">Model Identifier</div>
-                  <div className="font-mono font-bold text-[#58a6ff]">{settings.modelName}</div>
+                <div className="p-4 rounded-xl bg-[#0d1117] border border-[#21262d] space-y-2">
+                  <label className="text-[#8b949e] block">Model Identifier</label>
+                  <select
+                    value={settings.modelName}
+                    onChange={(e) => handleSaveSettings({ modelName: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-[#30363d] bg-[#161b22] font-mono font-bold text-[#58a6ff] outline-none"
+                  >
+                    <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
+                    <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
+                    <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+                  </select>
                 </div>
 
-                <div className="p-4 rounded-xl bg-[#0d1117] border border-[#21262d] space-y-1">
-                  <div className="text-[#8b949e]">Generation Temperature</div>
-                  <div className="font-bold text-[#e6edf3]">{settings.temperature} (Natural & Varied)</div>
+                <div className="p-4 rounded-xl bg-[#0d1117] border border-[#21262d] space-y-2">
+                  <label className="text-[#8b949e] block">Generation Temperature: {settings.temperature}</label>
+                  <input
+                    type="range"
+                    min="0.3"
+                    max="1.3"
+                    step="0.05"
+                    value={settings.temperature}
+                    onChange={(e) => handleSaveSettings({ temperature: Number(e.target.value) })}
+                    className="w-full accent-[#1a73e8]"
+                  />
+                  <div className="text-[11px] text-[#8b949e]">Higher = more human variation (0.85–1.05 recommended)</div>
                 </div>
 
-                <div className="p-4 rounded-xl bg-[#0d1117] border border-[#21262d] space-y-1">
-                  <div className="text-[#8b949e]">Max Output Tokens</div>
-                  <div className="font-bold text-[#e6edf3]">{settings.maxOutputTokens} tokens</div>
+                <div className="p-4 rounded-xl bg-[#0d1117] border border-[#21262d] space-y-2">
+                  <label className="text-[#8b949e] block">Max Output Tokens</label>
+                  <input
+                    type="number"
+                    min="60"
+                    max="2048"
+                    step="20"
+                    value={settings.maxOutputTokens}
+                    onChange={(e) => handleSaveSettings({ maxOutputTokens: Number(e.target.value) })}
+                    className="w-full p-2 rounded-lg border border-[#30363d] bg-[#161b22] font-bold text-[#e6edf3] outline-none"
+                  />
                 </div>
               </div>
 
