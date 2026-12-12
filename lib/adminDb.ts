@@ -475,6 +475,7 @@ export interface AiSettingsRecord {
   maxExclamations: number;
   humanizeMode: boolean;
   simpleLanguageMode: boolean;
+  googleSafetyFilter: boolean;
   useStoreIntelligence: boolean;
   globalRules: string[];
   clicheBlacklist: ClicheItem[];
@@ -517,13 +518,18 @@ export const DEFAULT_CLICHE_BLACKLIST: ClicheItem[] = [
   { id: 'cliche-17', phrase: 'right here in', active: true },
   { id: 'cliche-18', phrase: 'courteous throughout', active: true },
   { id: 'cliche-19', phrase: 'comprehensive range', active: true },
+  { id: 'cliche-20', phrase: 'hidden gem', active: true },
+  { id: 'cliche-21', phrase: 'must visit', active: true },
+  { id: 'cliche-22', phrase: '10/10', active: true },
+  { id: 'cliche-23', phrase: 'best in town', active: true },
 ];
 
 export const DEFAULT_GLOBAL_RULES: string[] = [
   'Use very simple, everyday words that anyone easily understands — avoid complex, fancy, or formal vocabulary',
   'Write a fresh, different review every single time — never repeat the same opening words or sentence pattern',
+  'Never include website links, @handles, phone numbers, discount/free-gift mentions, or stuffed keyword lists',
   'Write like a real customer typing quickly on their phone with short clear sentences and natural contractions',
-  'Never copy bulleted store service labels verbatim; paraphrase products and services into casual everyday speech',
+  'Never copy bulleted store service labels verbatim; mention only 1 or 2 real items naturally in casual speech',
   'Do not include any emojis, star symbols, or marketing hype adjectives',
   'Match rating sentiment strictly (relaxed appreciation for 5-star, balanced/fair for lower ratings)',
   'Do not invent nonexistent products, services, staff names, or doctor names',
@@ -544,13 +550,14 @@ export const DEFAULT_AI_SETTINGS: AiSettingsRecord = {
   marathiEnabled: true,
   defaultReviewLength: 'medium',
   defaultTone: 'casual',
-  locationMentionPercentage: 40,
-  minWords: 12,
-  maxWords: 34,
+  locationMentionPercentage: 35,
+  minWords: 10,
+  maxWords: 32,
   maxEmojis: 0,
   maxExclamations: 1,
   humanizeMode: true,
   simpleLanguageMode: true,
+  googleSafetyFilter: true,
   useStoreIntelligence: true,
   globalRules: DEFAULT_GLOBAL_RULES,
   clicheBlacklist: DEFAULT_CLICHE_BLACKLIST,
@@ -563,9 +570,9 @@ export const DEFAULT_AI_SETTINGS: AiSettingsRecord = {
 
 export const INITIAL_PROMPT_VERSION: AiPromptVersionRecord = {
   id: 'prompt-v1-production',
-  version: 'v1.2.0',
-  name: 'Simple & Dynamic Human Review Engine',
-  description: 'Simple everyday vocabulary, dynamic fresh opening/structure every time, zero emojis, and full Store Profile + AI Intelligence grounding.',
+  version: 'v1.3.0',
+  name: 'Google-Safe Simple Human Engine',
+  description: 'Anti-deletion Google-safe review engine: mixed short/medium lengths, throttled geo mentions, max 1-2 items (anti-stuffing), no links/phones/emojis, and simple everyday words.',
   globalRules: DEFAULT_GLOBAL_RULES,
   systemInstructionTemplate: 'You are a regular local customer writing a quick Google review in very simple, easy, everyday words with no complex words and no emojis.',
   createdBy: 'SYSTEM',
