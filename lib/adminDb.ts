@@ -474,6 +474,7 @@ export interface AiSettingsRecord {
   maxEmojis: number;
   maxExclamations: number;
   humanizeMode: boolean;
+  simpleLanguageMode: boolean;
   useStoreIntelligence: boolean;
   globalRules: string[];
   clicheBlacklist: ClicheItem[];
@@ -514,12 +515,15 @@ export const DEFAULT_CLICHE_BLACKLIST: ClicheItem[] = [
   { id: 'cliche-15', phrase: 'game changer', active: true },
   { id: 'cliche-16', phrase: 'for my goals', active: true },
   { id: 'cliche-17', phrase: 'right here in', active: true },
+  { id: 'cliche-18', phrase: 'courteous throughout', active: true },
+  { id: 'cliche-19', phrase: 'comprehensive range', active: true },
 ];
 
 export const DEFAULT_GLOBAL_RULES: string[] = [
-  'Write like a real customer typing quickly on their phone — use everyday words, contractions (it’s, didn’t, wasn’t), and varied sentence lengths',
+  'Use very simple, everyday words that anyone easily understands — avoid complex, fancy, or formal vocabulary',
+  'Write a fresh, different review every single time — never repeat the same opening words or sentence pattern',
+  'Write like a real customer typing quickly on their phone with short clear sentences and natural contractions',
   'Never copy bulleted store service labels verbatim; paraphrase products and services into casual everyday speech',
-  'Start every review from a different natural angle — never open consecutive drafts with "Visited", "Stopped by", or "Picked up"',
   'Do not include any emojis, star symbols, or marketing hype adjectives',
   'Match rating sentiment strictly (relaxed appreciation for 5-star, balanced/fair for lower ratings)',
   'Do not invent nonexistent products, services, staff names, or doctor names',
@@ -541,16 +545,17 @@ export const DEFAULT_AI_SETTINGS: AiSettingsRecord = {
   defaultReviewLength: 'medium',
   defaultTone: 'casual',
   locationMentionPercentage: 40,
-  minWords: 14,
-  maxWords: 38,
+  minWords: 12,
+  maxWords: 34,
   maxEmojis: 0,
   maxExclamations: 1,
   humanizeMode: true,
+  simpleLanguageMode: true,
   useStoreIntelligence: true,
   globalRules: DEFAULT_GLOBAL_RULES,
   clicheBlacklist: DEFAULT_CLICHE_BLACKLIST,
   modelName: 'gemini-3.5-flash-lite',
-  temperature: 0.9,
+  temperature: 1.0,
   maxOutputTokens: 800,
   updatedAt: new Date().toISOString(),
   updatedBy: 'SYSTEM',
@@ -558,11 +563,11 @@ export const DEFAULT_AI_SETTINGS: AiSettingsRecord = {
 
 export const INITIAL_PROMPT_VERSION: AiPromptVersionRecord = {
   id: 'prompt-v1-production',
-  version: 'v1.1.0',
-  name: 'Humanized Natural Review Engine',
-  description: 'Humanized Google-safe review engine: zero emojis, varied openings, casual conversational cadence, and full Store Profile + AI Intelligence grounding.',
+  version: 'v1.2.0',
+  name: 'Simple & Dynamic Human Review Engine',
+  description: 'Simple everyday vocabulary, dynamic fresh opening/structure every time, zero emojis, and full Store Profile + AI Intelligence grounding.',
   globalRules: DEFAULT_GLOBAL_RULES,
-  systemInstructionTemplate: 'You are a regular local customer quickly jotting down an authentic, casual Google Maps review in everyday language without any emojis or marketing buzzwords.',
+  systemInstructionTemplate: 'You are a regular local customer writing a quick Google review in very simple, easy, everyday words with no complex words and no emojis.',
   createdBy: 'SYSTEM',
   createdAt: new Date().toISOString(),
   active: true,

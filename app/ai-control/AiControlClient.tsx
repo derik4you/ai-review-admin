@@ -392,6 +392,19 @@ export default function AiControlClient() {
 
                   <div className="p-4 rounded-xl bg-[#0d1117] border border-[#21262d] flex items-center justify-between">
                     <div>
+                      <div className="font-bold text-[#e6edf3]">Simple Everyday Language</div>
+                      <div className="text-[11px] text-[#8b949e]">Plain easy words, no complex phrasing</div>
+                    </div>
+                    <button
+                      onClick={() => handleSaveSettings({ simpleLanguageMode: settings.simpleLanguageMode === false })}
+                      className="p-1 text-[#58a6ff]"
+                    >
+                      {settings.simpleLanguageMode !== false ? <ToggleRight className="w-7 h-7 text-[#3fb950]" /> : <ToggleLeft className="w-7 h-7 text-[#8b949e]" />}
+                    </button>
+                  </div>
+
+                  <div className="p-4 rounded-xl bg-[#0d1117] border border-[#21262d] flex items-center justify-between">
+                    <div>
                       <div className="font-bold text-[#e6edf3]">Use Store Profile & AI Intelligence</div>
                       <div className="text-[11px] text-[#8b949e]">Inject per-store services, USPs & location</div>
                     </div>
